@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.11 – December 2026
+- Fixed: load error "Attempt to register unknown event LEARNED_SPELL_IN_TAB" (event missing on WoW Forever, now ignored).
+- /sdf diag: aura events received in combat (added, updated, removed, unreadable), echo found or estimated, and a trace of echo stacks during fights, to check the counter afterwards.
+
 ## 0.3.10 – December 2026
 - Fixed: "Reapply Seal of Command" in combat while the seal was up. In combat the client sometimes refuses to list your buffs (error instead of hidden values); the add-on read the empty list as "no seal". It now keeps the seal tracked from your casts.
 - Echoes of Command when the client also refuses to identify them: a new aura appearing under Seal of Command with no cast just before is counted as the echo (shown as estimated in /sdf diag).

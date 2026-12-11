@@ -574,8 +574,10 @@ do
         tick(ns)
         check("Lecture refusée : écho consommé → 0", ns.Bar.last.st.echo == 0)
         local repR = ns.Diag.Report()
-        check("Diagnostic : lecture refusée et dernier relevé en combat affichés",
-            repR:find("Lecture des auras refusée", 1, true) and repR:find("Dernier relevé en combat", 1, true) ~= nil)
+        check("Diagnostic : lecture refusée, dernier relevé, événements d'aura et trace des échos affichés",
+            repR:find("Lecture des auras refusée", 1, true) and repR:find("Dernier relevé en combat", 1, true)
+            and repR:find("Événements d'aura :", 1, true) and repR:find("estimé 1", 1, true)
+            and repR:find("guess=3", 1, true) ~= nil)
         C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = realIdx, realPABS, realName
         -- Nom lisible, nombre caché : pas de « 1 » inventé
         C_UnitAuras.GetAuraDataByIndex = function(n, i, f)

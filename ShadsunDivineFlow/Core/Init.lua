@@ -9,7 +9,7 @@ local addonName, ns = ...
 
 ns.name = addonName
 ns.title = "Shadsun Divine Flow"
-ns.version = "0.3.10"
+ns.version = "0.3.11"
 ns.author = "Tarak Ben Abda"        -- auteur du code (non affiché en jeu)
 ns.signature = "Créé par Shadsun"   -- signature visible dans l'interface / UI credit
 -- Logo de l'add-on (Media) : icône 64 px (bouclier et marteau), médaillon 128 px, logo 256 px.
@@ -47,8 +47,10 @@ ns.eventFrame = eventFrame
 
 function ns.RegisterEvent(event, fn)
     if not handlers[event] then
+        -- Événement absent de ce client (ex. LEARNED_SPELL_IN_TAB) : ignoré
+        -- Event missing on this client: ignored
+        if not pcall(eventFrame.RegisterEvent, eventFrame, event) then return false end
         handlers[event] = {}
-        eventFrame:RegisterEvent(event)
     end
     table.insert(handlers[event], fn)
 end

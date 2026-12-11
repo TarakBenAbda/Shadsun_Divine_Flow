@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.3.11 – décembre 2026
+- Corrigé : erreur au chargement « Attempt to register unknown event LEARNED_SPELL_IN_TAB » (événement absent de WoW Forever, désormais ignoré).
+- /sdf diag : nombre d'événements d'aura reçus en combat (ajoutées, mises à jour, retirées, illisibles), écho trouvé ou estimé, et trace des charges d'écho pendant les combats, pour vérifier le compteur après coup.
+
 ## 0.3.10 – décembre 2026
 - Corrigé : « Remets le Sceau d'autorité » en combat alors que le sceau était actif. En combat, le jeu refuse parfois de lister tes buffs (erreur au lieu de valeurs cachées) ; l'add-on prenait la liste vide pour « plus de sceau ». Il garde maintenant le sceau suivi d'après tes lancements.
 - Échos d'autorité quand le jeu refuse aussi de les identifier : une nouvelle aura apparue sous Sceau d'autorité sans sort lancé juste avant est comptée comme l'écho (marquée « estimée » dans /sdf diag).

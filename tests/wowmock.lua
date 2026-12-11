@@ -129,7 +129,11 @@ function Widget:SetScript(n, f) self.__scripts[n] = f end
 function Widget:GetScript(n) return self.__scripts[n] end
 function Widget:HookScript(n, f) self.__hooks[n] = self.__hooks[n] or {}; table.insert(self.__hooks[n], f) end
 function Widget:HasScript() return true end
-function Widget:RegisterEvent(e) eventFrames[e] = eventFrames[e] or {}; eventFrames[e][self] = true end
+-- Événements absents du client Forever (vu en jeu, 0.3.10)
+M.unknownEvents = { LEARNED_SPELL_IN_TAB = true }
+function Widget:RegisterEvent(e)
+    if M.unknownEvents[e] then error('Frame:RegisterEvent(): Attempt to register unknown event "' .. e .. '"') end
+    eventFrames[e] = eventFrames[e] or {}; eventFrames[e][self] = true end
 function Widget:UnregisterEvent(e) if eventFrames[e] then eventFrames[e][self] = nil end end
 function Widget:UnregisterAllEvents() for _, t in pairs(eventFrames) do t[self] = nil end end
 function Widget:SetFrameStrata() end

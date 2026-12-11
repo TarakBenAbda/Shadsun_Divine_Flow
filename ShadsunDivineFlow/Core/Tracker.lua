@@ -259,6 +259,15 @@ end
 -- echo instance (+1 per update, capped at 3; removal resets).
 -- -----------------------------------------------------------------------------
 T.echo = { inst = nil, count = 0, at = 0, source = "none" }
+-- Trace des événements d'aura et des échos pendant les combats (diagnostic)
+-- Aura event and echo trace during fights (diagnostic)
+T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unreadable = 0, found = 0, guesses = 0 }
+T.echoLog = {}
+local function logEcho(what)
+    local e = T.echo
+    T.echoLog[#T.echoLog + 1] = string.format("%.1f %s=%d", GetTime(), what, e.count)
+    if #T.echoLog > 12 then table.remove(T.echoLog, 1) end
+end
 T.ECHO_MAX, T.ECHO_DUR = 3, 15
 
 -- Noms possibles de l'écho (langue du client, apprise, anglais, français)
@@ -370,9 +379,16 @@ function T.OnUnitAura(unitTarget, info)
     local removed = idsOf(field(info, "removedAuraInstanceIDs"))
     local added = idsOf(field(info, "addedAuras"))
     local updated = idsOf(field(info, "updatedAuraInstanceIDs"))
+    local st = T.auraStats
+    st.events = st.events + 1
+    if InCombatLockdown and InCombatLockdown() then st.combat = st.combat + 1 end
+    st.added, st.updated, st.removed = st.added + #added, st.updated + #updated, st.removed + #removed
+    if #added + #updated + #removed == 0 then st.unreadable = st.unreadable + 1 end
+    local before = e.count
     if e.inst and has(removed, e.inst) then e.inst, e.count, e.at = nil, 0, now end
     if #added > 0 then
         local inst, a = T.FindEcho()
+        if inst then st.found = st.found + 1 end
         if inst and has(added, inst) then
             local c = plainCount(a)
             e.inst, e.at = inst, now
@@ -388,6 +404,7 @@ function T.OnUnitAura(unitTarget, info)
             local p = T.pending
             if #fresh == 1 and not (p and now - p.at <= 1.5) then
                 e.inst, e.at, e.count, e.source = fresh[1], now, 1, "guess"
+                st.guesses = st.guesses + 1
             end
         end
     end
@@ -398,6 +415,7 @@ function T.OnUnitAura(unitTarget, info)
         else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), (e.source == "guess") and "guess" or "events" end
         e.at = now
     end
+    if e.count ~= before then logEcho(e.source) end
 end
 
 -- Nombre d'échos suivi, ou nil s'il n'est pas connu / tracked echo count or nil
