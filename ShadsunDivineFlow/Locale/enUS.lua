@@ -42,6 +42,7 @@ end
 -- Traductions anglaises / English translations
 -- -----------------------------------------------------------------------------
 ns.EN = {
+    ["Clic : sur ta cible amicale, sinon sur toi"] = "Click: on your friendly target, otherwise on you",
     ["Minuteurs sur les boutons"] = "Timers on buttons",
     ["Recharge restante au centre, durée restante du sceau, de la bénédiction ou de l'aura en bas, avec une jauge dorée."] = "Remaining cooldown in the centre, remaining seal, blessing or aura duration at the bottom, with a gold gauge.",
     ["Déplacer"] = "Move",

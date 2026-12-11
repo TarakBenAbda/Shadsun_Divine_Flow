@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.4 – December 2026
+- Fixed: with no target, blessings went to the nearest ally (the game's soft target) instead of you. Helpful spells (blessings, Blessing of Protection, Freedom, Cleanse, Lay on Hands, Flash of Light) now go to your friendly target if you have one, otherwise to you. Auras, seals and attacks are unchanged.
+
 ## 0.3.3 – December 2026
 - Timers on buttons: remaining cooldown in the centre (tenths under 10 s), remaining duration of the active effect at the bottom (seal, blessing, aura, Righteous Fury, Holy Shield, Templar's Bulwark…) with a draining gold gauge.
 - "Timers on buttons" setting (Settings > General), on by default; timers hidden on buttons that are too small.

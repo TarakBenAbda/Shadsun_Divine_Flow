@@ -66,6 +66,18 @@ S.CATALOG = {
     favor         = { id = 20216,   en = "Divine Favor",             fr = "Faveur divine" },
 }
 
+-- Sorts d'aide : lancés sur la cible amicale si tu en as une, sinon sur toi
+-- (jamais sur la cible « douce », l'allié le plus proche, choisie par le jeu).
+-- Helpful spells: cast on your friendly target if any, otherwise on yourself
+-- (never on the game's soft target, the nearest ally).
+S.HELPFUL = { might = true, bWisdom = true, kings = true, bop = true, freedom = true, cleanse = true,
+    loh = true, flash = true }
+
+-- Texte de macro d'un sort d'aide / macro text of a helpful spell
+function S.HelpMacro(key)
+    return "/cast [@target,help,nodead][@player] " .. S.Name(key)
+end
+
 -- Effets observés (auras), sans bouton / observed auras, no button
 S.EFFECTS = {
     jotc        = { id = 21183,  en = "Judgement of the Crusader", fr = "Jugement du Croisé" },

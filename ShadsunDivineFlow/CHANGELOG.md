@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 0.3.4 – décembre 2026
+- Corrigé : sans cible, les bénédictions partaient sur l'allié le plus proche (cible « douce » du jeu) au lieu de toi. Les sorts d'aide (bénédictions, Bénédiction de protection, de liberté, Épuration, Imposition des mains, Éclair lumineux) vont maintenant sur ta cible amicale si tu en as une, sinon sur toi. Les auras, sceaux et attaques ne changent pas.
+
 ## 0.3.3 – décembre 2026
 - Minuteurs sur les boutons : recharge restante au centre (dixièmes sous 10 s), durée restante de l'effet actif en bas (sceau, bénédiction, aura, Fureur vertueuse, Bouclier sacré, Rempart de templier…) avec une jauge dorée qui se vide.
 - Réglage « Minuteurs sur les boutons » (Réglages > Général), activé par défaut ; minuteurs masqués sur les boutons trop petits.

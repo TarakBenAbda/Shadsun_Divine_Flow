@@ -77,7 +77,9 @@ function D.Report()
     end
     add("Boutons : " .. (#slots > 0 and table.concat(slots, " · ") or "barre non construite"))
     local utils = {}
-    for i, b in ipairs(B.utils or {}) do utils[#utils + 1] = i .. "=" .. tostring(b:GetAttribute("spell") or "-") end
+    for i, b in ipairs(B.utils or {}) do
+        utils[#utils + 1] = i .. "=" .. tostring(b:GetAttribute("spell") or "-") .. (b:GetAttribute("type") == "macro" and " (cible amicale ou toi)" or "")
+    end
     if #utils > 0 then add("Utilitaire : " .. table.concat(utils, " · ")) end
     local keys = {}
     for _, k in ipairs(ns.Keys.LIST) do

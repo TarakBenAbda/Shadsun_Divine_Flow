@@ -58,13 +58,21 @@ B.SNIPPET_PAGE = [=[
         local b = self:GetFrameRef("slot" .. i)
         if b then
             local sp = self:GetAttribute("p" .. p .. "s" .. i)
-            if sp then
+            local mt = self:GetAttribute("m" .. p .. "s" .. i)
+            if mt then
+                b:SetAttribute("type", "macro")
+                b:SetAttribute("macrotext", mt)
+                b:SetAttribute("spell", sp)
+                b:Show()
+            elseif sp then
                 b:SetAttribute("type", "spell")
                 b:SetAttribute("spell", sp)
+                b:SetAttribute("macrotext", nil)
                 b:Show()
             else
                 b:SetAttribute("type", nil)
                 b:SetAttribute("spell", nil)
+                b:SetAttribute("macrotext", nil)
                 b:Hide()
             end
         end
@@ -134,7 +142,11 @@ local function showTip(self)
     end
     local k = keyFor(self)
     GameTooltip:AddLine(TR("Touche : %s", k and ((GetBindingText and GetBindingText(k, "KEY_")) or k) or TR("aucune")), 0.8, 0.8, 0.8)
-    GameTooltip:AddLine(TR("Clic : lance le sort"), 0.6, 0.6, 0.6)
+    if S.HELPFUL[key] then
+        GameTooltip:AddLine(TR("Clic : sur ta cible amicale, sinon sur toi"), 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine(TR("Clic : lance le sort"), 0.6, 0.6, 0.6)
+    end
     GameTooltip:Show()
 end
 
@@ -642,7 +654,11 @@ function B.Apply()
         local list = {}
         for _, k in ipairs(s.slots) do if S.Known(k) then list[#list + 1] = k end end
         B.pages[page] = list
-        for i = 1, NS do bar:SetAttribute("p" .. page .. "s" .. i, list[i] and S.Name(list[i]) or nil) end
+        for i = 1, NS do
+            local k = list[i]
+            bar:SetAttribute("p" .. page .. "s" .. i, k and S.Name(k) or nil)
+            bar:SetAttribute("m" .. page .. "s" .. i, (k and S.HELPFUL[k]) and S.HelpMacro(k) or nil)
+        end
     end
     bar:SetAttribute("first", SIT.first[spec])
     bar:SetAttribute("last", SIT.last[spec])
@@ -654,7 +670,13 @@ function B.Apply()
         local k = ulist[i]
         b.spellKey = k
         if k and ns.db.utility then
-            b:SetAttribute("type", "spell")
+            if S.HELPFUL[k] then
+                b:SetAttribute("type", "macro")
+                b:SetAttribute("macrotext", S.HelpMacro(k))
+            else
+                b:SetAttribute("type", "spell")
+                b:SetAttribute("macrotext", nil)
+            end
             b:SetAttribute("spell", S.Name(k))
             b.icon:SetTexture(S.Icon(k))
             b:Show()

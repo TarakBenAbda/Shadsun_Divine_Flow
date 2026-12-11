@@ -257,6 +257,8 @@ function Widget:Click(button, down)
     if a and a._onclick then runSnippet(a._onclick, self, button, down) end
     if self.__templates:find("SecureActionButtonTemplate") and a and a.type == "spell" and a.spell then
         M.casts[#M.casts + 1] = a.spell
+    elseif self.__templates:find("SecureActionButtonTemplate") and a and a.type == "macro" and a.macrotext then
+        M.casts[#M.casts + 1] = a.macrotext
     end
     self:__fire("OnClick", button, down)
 end

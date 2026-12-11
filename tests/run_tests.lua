@@ -252,6 +252,11 @@ check("Page 1 : boutons = sorts connus de la situation, dans l'ordre", _G.Shadsu
 check("Contenu des boutons posé par le gestionnaire sécurisé", M.restrictedRuns > 0)
 _G.ShadsunDivineFlowSlot4:Click("LeftButton", true)
 check("Clic sur un bouton : lance le sort du bouton (Jugement)", M.casts[#M.casts] == "Jugement")
+_G.ShadsunDivineFlowUtil1:Click("LeftButton", true)
+check("Bénédiction : sur la cible amicale, sinon sur toi (jamais la cible douce)",
+    M.casts[#M.casts] == "/cast [@target,help,nodead][@player] Bénédiction de puissance", M.casts[#M.casts])
+_G.ShadsunDivineFlowUtil4:Click("LeftButton", true)
+check("Aura : lancée directement (pas de cible)", M.casts[#M.casts] == "Aura de vindicte", M.casts[#M.casts])
 check("Clics enregistrés selon ActionButtonUseKeyDown (appui)", _G.ShadsunDivineFlowSlot1.__clicks[1] == "AnyDown")
 -- Liste déroulante de situation hors combat
 bar.sitSel:Click()
