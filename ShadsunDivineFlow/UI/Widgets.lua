@@ -496,3 +496,44 @@ function W.Select(parent, w, prefix, options, get, set, tipText, tipTitle)
     b:Refresh()
     return b
 end
+
+
+-- Curseur horizontal doré avec libellé « Préfixe : 85 % » (valeur continue).
+-- Gold horizontal slider with a "Prefix: 85 %" label (continuous value).
+function W.Slider(parent, w, prefix, minV, maxV, stepV, get, set, tipText)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(w, 36)
+    local label = W.Text(holder, "GameFontHighlight", nil, "LEFT", w)
+    label:SetPoint("TOPLEFT", 0, 0)
+    label:SetWordWrap(false)
+    local sl = CreateFrame("Slider", nil, holder, "BackdropTemplate")
+    sl:SetOrientation("HORIZONTAL")
+    sl:SetSize(w, 12)
+    sl:SetPoint("TOPLEFT", 0, -20)
+    sl:SetBackdrop(W.PANEL_BACKDROP)
+    sl:SetBackdropColor(W.FIELD_BG[1], W.FIELD_BG[2], W.FIELD_BG[3], W.FIELD_BG[4])
+    sl:SetBackdropBorderColor(W.BORDER[1], W.BORDER[2], W.BORDER[3], 1)
+    sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    sl:SetMinMaxValues(minV, maxV)
+    sl:SetValueStep(stepV)
+    sl:SetObeyStepOnDrag(true)
+    holder.slider, holder.label = sl, label
+    local function show(v) label:SetText(TR(prefix) .. "|cffffffff" .. math.floor(v + 0.5) .. " %|r") end
+    sl:SetScript("OnValueChanged", function(_, v)
+        v = math.floor(v / stepV + 0.5) * stepV
+        show(v)
+        if not holder.refreshing then set(v) end
+    end)
+    if tipText then
+        sl:SetScript("OnEnter", function(self) W.ShowTip(self, (TR(prefix):gsub("%s*:%s*$", "")), tipText) end)
+        sl:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    function holder:Refresh()
+        self.refreshing = true
+        sl:SetValue(get())
+        show(get())
+        self.refreshing = nil
+    end
+    holder:Refresh()
+    return holder
+end

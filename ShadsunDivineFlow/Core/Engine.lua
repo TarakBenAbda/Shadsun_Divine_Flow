@@ -132,20 +132,50 @@ function E.Evaluate(sit, st)
     return now, nextR, alerts
 end
 
--- Boutons utilitaires à signaler (aura, bénédiction, Fureur vertueuse absentes)
--- Utility buttons to flag (missing aura, blessing, Righteous Fury)
+-- Bénédiction et aura recommandées (une seule de chaque) / recommended blessing and aura
+-- Vindicte : Puissance (Sagesse si mana < 30 %) ; aura de sainteté si apprise, sinon vindicte.
+-- Protection : Rois si appris, sinon Sagesse ; aura de vindicte (menace), sinon dévotion.
+function E.Recommended(spec, st)
+    local function first(list) for _, k in ipairs(list) do if S.Known(k) then return k end end end
+    local mana = st and st.mana or 100
+    local r = {}
+    if spec == "prot" then
+        r.blessing = first({ "kings", "bWisdom", "might" })
+        r.aura = first({ "retAura", "devotion" })
+    else
+        r.blessing = (mana < 30) and first({ "bWisdom", "might" }) or first({ "might", "bWisdom", "kings" })
+        r.aura = first({ "sanctity", "retAura", "devotion" })
+    end
+    return r
+end
+
+-- Rôle de chaque bouton utilitaire (info-bulle) / utility button roles (tooltip)
+E.UTIL_ROLE = {
+    might = "Bénédiction de puissance : puissance d'attaque. Celle à garder en Vindicte.",
+    bWisdom = "Bénédiction de sagesse : regain de mana. À prendre à la place quand le mana manque.",
+    kings = "Bénédiction des rois : +10 % à toutes les caractéristiques. La meilleure en Protection.",
+    retAura = "Aura de vindicte : dégâts sacrés à qui te frappe. L'aura du tank (menace).",
+    sanctity = "Aura de sainteté : +10 % de dégâts sacrés. La meilleure aura en Vindicte.",
+    devotion = "Aura de dévotion : armure en plus, si tu prends trop de dégâts.",
+    concentration = "Aura de concentration : sorts moins interrompus.",
+    cleanse = "Épuration : retire un poison, une maladie ou un effet magique (toi ou l'allié ciblé).",
+    bop = "Bénédiction de protection : immunité physique 10 s sur un allié (pas sur un combattant au corps à corps).",
+    loh = "Imposition des mains : soin complet, vide ton mana. Longue recharge.",
+    rf = "Fureur vertueuse : plus de menace avec les sorts sacrés. Toujours active en tank.",
+}
+function E.UtilityRole(key) return E.UTIL_ROLE[key] end
+
+-- Boutons utilitaires à signaler : seulement la bénédiction et l'aura
+-- recommandées quand tu n'en as aucune, et la Fureur vertueuse en Protection.
+-- Utility buttons to flag: only the recommended blessing / aura when none is up.
 function E.UtilityNeeds(spec, st)
     local need = {}
-    local list = SIT.UTILITY[spec] or {}
     local inList = {}
-    for _, k in ipairs(list) do inList[k] = true end
+    for _, k in ipairs(SIT.UTILITY[spec] or {}) do inList[k] = true end
+    local rec = E.Recommended(spec, st)
     if spec == "prot" and not st.rf and inList.rf then need.rf = true end
-    if not st.aura then
-        for _, k in ipairs(list) do if S.Known(k) and S.CATALOG[k].aura then need[k] = true; break end end
-    end
-    if not st.blessing then
-        for _, k in ipairs(list) do if S.Known(k) and S.CATALOG[k].blessing then need[k] = true; break end end
-    end
+    if not st.aura and rec.aura and inList[rec.aura] then need[rec.aura] = true end
+    if not st.blessing and rec.blessing and inList[rec.blessing] then need[rec.blessing] = true end
     return need
 end
 

@@ -16,7 +16,7 @@ local SIT = ns.Situations
 local UI = {}
 ns.UI = UI
 
-local WIDTH, HEIGHT = 660, 480
+local WIDTH, HEIGHT = 660, 540
 UI.WIDTH, UI.HEIGHT = WIDTH, HEIGHT
 local frame
 local pages = {}
@@ -150,8 +150,8 @@ local function buildGeneral(page)
     mm:SetPoint("TOPLEFT", col2, -146)
     onRefresh(function() mm:Refresh() end)
     local reset = W.Button(page, "Replacer la barre", 160, 22, function()
-        if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille 100 %.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
-    end, "Remet la barre à sa place d'origine et à 100 %.")
+        if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille d'origine.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
+    end, "Remet la barre à sa place et à sa taille d'origine.")
     reset:SetPoint("TOPLEFT", col2 + 2, -172)
 
     local s2 = W.Section(page, "Guidage", inner)
@@ -175,21 +175,37 @@ local function buildGeneral(page)
     emerg:SetPoint("TOPLEFT", col2, -260)
     onRefresh(function() spec:Refresh(); opener:Refresh(); consec:Refresh(); emerg:Refresh() end)
 
+    local s4 = W.Section(page, "Apparence", inner)
+    s4:SetPoint("TOPLEFT", 16, -298)
+    local bgA = W.Slider(page, half, "Fond de la barre : ", 0, 100, 5, function() return ns.db.bgAlpha end, function(v)
+        ns.db.bgAlpha = v
+        ns.Bar.ApplyAlpha()
+    end, "0 % : fond invisible, seuls les boutons restent.")
+    bgA:SetPoint("TOPLEFT", 16, -318)
+    UI.bgSlider = bgA
+    local barA = W.Slider(page, half, "Barre entière : ", 20, 100, 5, function() return ns.db.barAlpha end, function(v)
+        ns.db.barAlpha = v
+        ns.Bar.ApplyAlpha()
+    end, "Transparence de toute la barre, boutons compris.")
+    barA:SetPoint("TOPLEFT", col2, -318)
+    UI.barSlider = barA
+    onRefresh(function() bgA:Refresh(); barA:Refresh() end)
+
     local s3 = W.Section(page, "Langue", inner)
-    s3:SetPoint("TOPLEFT", 16, -298)
+    s3:SetPoint("TOPLEFT", 16, -366)
     local lang = W.Select(page, half, "Langue : ", UI.LANG_OPTIONS, function() return ns.db.lang end, function(v)
         ns.db.lang = v
         setStatus(TR("Cliquez sur « Appliquer (recharger) » pour changer la langue."), U.colors.gold)
     end, "Automatique : français sur un client français, anglais sinon.")
-    lang:SetPoint("TOPLEFT", 16, -318)
+    lang:SetPoint("TOPLEFT", 16, -386)
     local apply = W.Button(page, "Appliquer (recharger)", 180, 22, function() ReloadUI() end, "Recharge l'interface pour appliquer la langue.")
-    apply:SetPoint("TOPLEFT", col2 + 2, -318)
+    apply:SetPoint("TOPLEFT", col2 + 2, -386)
     onRefresh(function() lang:Refresh() end)
 
     local help = W.Text(page, "GameFontHighlightSmall",
-        "La barre s'ajoute à tes barres d'action sans les remplacer. Le bouton vert est le sort conseillé, le bleu le suivant. Hors combat, la liste choisit la situation ; en combat, utilise « < » et « > » (ou leurs touches). L'add-on conseille, c'est toi qui lances les sorts.",
+        "La barre s'ajoute à tes barres d'action sans les remplacer. Le bouton vert est le sort conseillé, le bleu le suivant. Hors combat, la liste choisit la situation ; en combat, utilise « < » et « > » (ou leurs touches). Tire le coin en bas à droite pour redimensionner la barre. L'add-on conseille, c'est toi qui lances les sorts.",
         "LEFT", inner)
-    help:SetPoint("TOPLEFT", 16, -358)
+    help:SetPoint("TOPLEFT", 16, -426)
     help:SetWordWrap(true)
 end
 

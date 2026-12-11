@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 0.3.0 – décembre 2026
+- Corrigé : le guidage ne s'affichait pas en jeu (aucun bouton en surbrillance, lignes de texte vides). L'effacement des recharges utilisait une fonction absente du client ; chaque bouton est maintenant traité à part, et une erreur éventuelle s'affiche sur la barre (à envoyer avec /sdf diag).
+- Redimensionnement libre : tirer le coin en bas à droite (hors combat, barre déverrouillée). Boutons, listes, textes et barre utilitaire s'adaptent à la taille ; taille mémorisée. « Replacer la barre » rétablit aussi la taille d'origine.
+- Transparence réglable dans Réglages > Général > Apparence : fond de la barre (0 à 100 %) et barre entière (20 à 100 %).
+- Guidage plus visible : grande icône du sort conseillé à côté de « Maintenant ».
+- Barre utilitaire : une seule bénédiction et une seule aura recommandées (Vindicte : Puissance, ou Sagesse si le mana manque ; aura de sainteté si apprise. Protection : Rois, aura de vindicte). Info-bulle de chaque bouton : à quoi il sert, s'il est recommandé, et rappel « une seule de tes bénédictions à la fois sur une même cible ».
+- Nouveau logo et nouvelle icône, plus lisibles (Aurelia en armure rouge, noir et or ; marteau à deux mains).
+
 ## 0.2.2 – décembre 2026
 - Nouveau logo (Aurelia en paladine, bouclier et marteau, violet et or) : icône du bouton de minicarte, du bouton Réglages de la barre et de la liste des add-ons, grand médaillon en haut à gauche de la fenêtre (comme les autres add-ons Shadsun), logo dans Échap > Options > AddOns.
 - Installation et mise à jour possibles depuis l'application Shadsun Gold Lens (page Divine Flow).

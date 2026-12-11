@@ -348,10 +348,25 @@ tick(ns)
 check("Plusieurs ennemis, mana suffisant : Consécration", nowKey(ns) == "consecration")
 M.inFight = false
 -- Utilitaire : aura et bénédiction absentes
-check("Utilitaire : bénédiction et aura absentes signalées", ns.Bar.utils[1].missing and ns.Bar.utils[4].missing)
+check("Utilitaire : une seule bénédiction (Puissance) et une seule aura (Sainteté) signalées",
+    ns.Bar.utils[1].missing and ns.Bar.utils[5].missing and not ns.Bar.utils[2].missing
+    and not ns.Bar.utils[3].missing and not ns.Bar.utils[4].missing)
+unit.player.mana = 1000
+tick(ns)
+check("Utilitaire : mana bas → Bénédiction de sagesse recommandée à la place", ns.Bar.utils[2].missing and not ns.Bar.utils[1].missing)
+unit.player.mana = 5000
 buff("Bénédiction de puissance supérieure"); buff("Aura de vindicte")
 tick(ns)
-check("Utilitaire : bénédiction supérieure et aura reconnues", not ns.Bar.utils[1].missing and not ns.Bar.utils[4].missing)
+check("Utilitaire : bénédiction supérieure et aura reconnues", not ns.Bar.utils[1].missing and not ns.Bar.utils[5].missing)
+GameTooltip:SetOwner(UIParent)
+ns.Bar.utils[3].__scripts.OnEnter(ns.Bar.utils[3])
+local tipTxt = {}
+for _, l in ipairs(GameTooltip.lines) do tipTxt[#tipTxt + 1] = l.left end
+tipTxt = table.concat(tipTxt, " | ")
+check("Info-bulle utilitaire : rôle de la bénédiction et règle « une seule à la fois »",
+    tipTxt:find("rois", 1, true) and tipTxt:find("Une seule", 1, true), tipTxt)
+check("Guidage : grande icône du sort conseillé affichée", bar.nowIcon:IsShown())
+check("Recharges effacées sans Cooldown:Clear() (absent du client)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 
 -- =============================================================================
@@ -458,6 +473,28 @@ bar.scaleButtons.plus:Click()
 check("Taille de la barre : « + »", bar.__scale == 1.1 and ns.db.scale.bar == 1.1)
 bar.scaleButtons.reset:Click()
 check("Taille de la barre : « 100 % »", bar.__scale == 1)
+-- Redimensionnement libre et transparence / free resize and transparency
+bar:SetSize(700, 260)
+local mt = ns.Bar.metrics
+check("Redimensionnement : boutons agrandis avec la barre", mt.slot > 48 and ns.Bar.slots[1].__w == mt.slot, mt.slot)
+check("Redimensionnement : les 8 boutons tiennent dans la largeur",
+    10 + 8 * mt.slot + 7 * 6 <= 700 - 10 and mt.util * 8 + 7 * 4 + 10 + 160 <= 700, mt.slot .. "/" .. mt.util)
+bar.grip.__scripts.OnMouseDown(bar.grip); bar.grip.__scripts.OnMouseUp(bar.grip)
+check("Redimensionnement : taille mémorisée", ns.db.windows.barSize and ns.db.windows.barSize.w == 700)
+bar:SetSize(360, 150)
+mt = ns.Bar.metrics
+check("Taille minimale : listes et boutons dans le cadre, lignes de texte réduites",
+    10 + mt.spec + 4 + mt.sit + 4 + 46 + 4 + 22 + 10 <= 360 and mt.lines < 4 and not bar.infoText:IsShown(), mt.lines)
+M.combat = true
+local okRs = pcall(function() bar.grip.__scripts.OnMouseDown(bar.grip) end)
+check("En combat : pas de redimensionnement (aucune erreur)", okRs and not bar.__sizing)
+M.combat = false
+ns.Bar.ResetSize()
+check("Taille d'origine rétablie", bar.__w == ns.Bar.WIDTH and ns.Bar.metrics.slot == 48 and bar.infoText:IsShown())
+ns.UI.bgSlider.slider:SetValue(40)
+ns.UI.barSlider.slider:SetValue(70)
+check("Transparence : fond et barre entière réglables (curseurs)", ns.db.bgAlpha == 40 and ns.db.barAlpha == 70 and bar.__alpha == 0.7)
+ns.UI.bgSlider.slider:SetValue(88); ns.UI.barSlider.slider:SetValue(100)
 -- Listes déroulantes de l'onglet Général
 local function findSelect(prefix)
     for _, w in ipairs(M.allFrames) do
@@ -527,7 +564,8 @@ end
 ns.db.lang = "auto"; ns.ResetLang()
 check("Barre : chaque texte tient sur sa ligne (français et anglais)", #long == 0, long[1])
 local B = ns.Bar
-local topRow = 10 + 134 + 4 + 154 + 4 + 22 + 2 + 22
+local mt0 = ns.Bar.Metrics(ns.Bar.WIDTH, ns.Bar.HEIGHT)
+local topRow = 10 + mt0.spec + 4 + mt0.sit + 4 + 22 + 2 + 22
 check("Barre : ligne du haut tient avant le bouton Réglages", topRow + 4 <= B.WIDTH - 10 - 22, topRow)
 local utilRight = 10 + 8 * 30 + 7 * 4
 local scaleLeft = B.WIDTH - 10 - 46 - 3 - 22 - 3 - 22 - 5 - 40

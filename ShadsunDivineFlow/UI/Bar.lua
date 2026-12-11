@@ -34,7 +34,8 @@ local NS, NU = SIT.NSLOTS, SIT.NUTIL
 local SLOT, GAP, USLOT, UGAP, PAD = 48, 6, 30, 4, 10
 B.WIDTH = PAD * 2 + NS * SLOT + (NS - 1) * GAP        -- 446
 B.ROW_TOP, B.SLOT_Y, B.TEXT_Y, B.UTIL_Y = -8, -36, -90, -158
-B.HEIGHT = 198
+B.HEIGHT = 204
+B.MIN_W, B.MIN_H, B.MAX_W, B.MAX_H = 360, 150, 960, 460
 B.slots, B.utils, B.pages = {}, {}, {}
 B.page, B.spec = 0, "ret"
 
@@ -119,9 +120,18 @@ local function showTip(self)
         return
     end
     GameTooltip:SetText(S.Name(key), 1, 0.82, 0)
-    local role = self.isUtil and nil or SIT.RoleOf(SIT.Get(B.page), key)
+    local role = self.isUtil and E.UtilityRole(key) or SIT.RoleOf(SIT.Get(B.page), key)
     if role then GameTooltip:AddLine(TR(role), 1, 1, 1, true) end
-    if self.isUtil and self.missing then GameTooltip:AddLine(TR("Absent : à lancer"), 1, 0.4, 0.4, true) end
+    if self.isUtil then
+        local rec = E.Recommended(B.spec, B.last and B.last.st)
+        if rec.blessing == key or rec.aura == key then
+            GameTooltip:AddLine(TR("Recommandé pour toi maintenant."), 0.4, 1, 0.4, true)
+        end
+        if S.CATALOG[key] and S.CATALOG[key].blessing then
+            GameTooltip:AddLine(TR("Une seule de tes bénédictions à la fois sur une même cible."), 0.75, 0.75, 0.75, true)
+        end
+        if self.missing then GameTooltip:AddLine(TR("Absent : à lancer"), 1, 0.4, 0.4, true) end
+    end
     local k = keyFor(self)
     GameTooltip:AddLine(TR("Touche : %s", k and ((GetBindingText and GetBindingText(k, "KEY_")) or k) or TR("aucune")), 0.8, 0.8, 0.8)
     GameTooltip:AddLine(TR("Clic : lance le sort"), 0.6, 0.6, 0.6)
@@ -225,29 +235,23 @@ function B.Build()
     end)
     B.RestorePosition()
 
-    -- Ligne du haut : spécialisation, situation, < >, réglages
+    -- Ligne du haut : spécialisation, situation, < >, réglages (positions : B.Layout)
     bar.specSel = W.Select(bar, 134, "", specOptions, function() return ns.db.spec end, function(v)
         if InCombatLockdown() then combatRefusal("Impossible en combat : la spécialisation change hors combat."); return end
         ns.db.spec = v
         B.Apply()
     end, "Automatique : selon tes talents.", "Spécialisation")
-    bar.specSel:SetPoint("TOPLEFT", PAD, B.ROW_TOP)
     bar.sitSel = W.Select(bar, 154, "", sitOptions, function() return B.page > 0 and B.page or nil end, function(v)
         if InCombatLockdown() then combatRefusal("En combat, change de situation avec « < » et « > » ou leurs touches."); return end
         bar:SetAttribute("page", v)
     end, "Hors combat : choisis la barre. En combat : « < » et « > » ou leurs touches.", "Situation")
-    bar.sitSel:SetPoint("LEFT", bar.specSel, "RIGHT", 4, 0)
     bar.prev = makeStep("ShadsunDivineFlowPrev", bar, "<", -1)
-    bar.prev:SetPoint("LEFT", bar.sitSel, "RIGHT", 4, 0)
     bar.next = makeStep("ShadsunDivineFlowNext", bar, ">", 1)
-    bar.next:SetPoint("LEFT", bar.prev, "RIGHT", 2, 0)
     bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, 22)
-    bar.config:SetPoint("TOPRIGHT", -PAD, B.ROW_TOP)
 
     -- Boutons de la situation / situation buttons
     for i = 1, NS do
         local b = makeButton("ShadsunDivineFlowSlot" .. i, bar, SLOT, false)
-        b:SetPoint("TOPLEFT", PAD + (i - 1) * (SLOT + GAP), B.SLOT_Y)
         b:Hide()
         B.slots[i] = b
         setRef(bar, "slot" .. i, b)
@@ -261,25 +265,22 @@ function B.Build()
         end
     end)
 
-    -- Textes de guidage / guidance text
-    local inner = B.WIDTH - PAD * 2
-    bar.nowText = W.Text(bar, "GameFontNormal", nil, "LEFT", inner)
-    bar.nowText:SetPoint("TOPLEFT", PAD, B.TEXT_Y)
-    bar.nowText:SetWordWrap(false)
-    bar.whyText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
-    bar.whyText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 17)
-    bar.whyText:SetWordWrap(false)
-    bar.nextText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
-    bar.nextText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 33)
-    bar.nextText:SetWordWrap(false)
-    bar.infoText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
-    bar.infoText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 49)
-    bar.infoText:SetWordWrap(false)
+    -- Guidage : grande icône du sort conseillé et quatre lignes de texte
+    -- Guidance: large icon of the suggested spell and four text lines
+    local nowIcon = bar:CreateTexture(nil, "ARTWORK")
+    nowIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    nowIcon:Hide()
+    bar.nowIcon = nowIcon
+    bar.nowText = W.Text(bar, "GameFontNormal", nil, "LEFT")
+    bar.whyText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
+    bar.nextText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
+    bar.infoText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
+    bar.lines = { bar.nowText, bar.whyText, bar.nextText, bar.infoText }
+    for _, fs in ipairs(bar.lines) do fs:SetWordWrap(false) end
 
     -- Barre utilitaire / utility bar
     for i = 1, NU do
         local b = makeButton("ShadsunDivineFlowUtil" .. i, bar, USLOT, true)
-        b:SetPoint("TOPLEFT", PAD + (i - 1) * (USLOT + UGAP), B.UTIL_Y)
         b:Hide()
         B.utils[i] = b
     end
@@ -302,7 +303,6 @@ function B.Build()
         if InCombatLockdown() then combatRefusal("Impossible en combat."); return end
         ns.db.scale.bar = 1; applyScale()
     end)
-    reset:SetPoint("TOPRIGHT", -PAD, B.UTIL_Y - 5)
     local plus = W.Button(bar, "+", 22, 20, function() step(0.1) end)
     plus:SetPoint("RIGHT", reset, "LEFT", -3, 0)
     local minus = W.Button(bar, "-", 22, 20, function() step(-0.1) end)
@@ -312,6 +312,47 @@ function B.Build()
     bar.scaleButtons = { minus = minus, plus = plus, reset = reset, label = lbl }
     bar.ApplyScale = applyScale
     applyScale()
+
+    -- Redimensionnement libre par le coin inférieur droit (hors combat).
+    -- Free resize from the bottom-right corner (out of combat).
+    bar:SetResizable(true)
+    if bar.SetResizeBounds then
+        bar:SetResizeBounds(B.MIN_W, B.MIN_H, B.MAX_W, B.MAX_H)
+    elseif bar.SetMinResize then
+        bar:SetMinResize(B.MIN_W, B.MIN_H)
+        bar:SetMaxResize(B.MAX_W, B.MAX_H)
+    end
+    local grip = CreateFrame("Button", nil, bar)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function()
+        if ns.db.locked or InCombatLockdown() then return end
+        bar.sizing = true
+        bar:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if not bar.sizing then return end
+        bar.sizing = nil
+        bar:StopMovingOrSizing()
+        B.SaveSize()
+    end)
+    grip:SetScript("OnEnter", function(self)
+        W.ShowTip(self, "Redimensionner", "Tire ce coin pour changer la taille de la barre (hors combat, barre déverrouillée).")
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    bar.grip = grip
+    bar:SetScript("OnSizeChanged", function(self, w, h)
+        if InCombatLockdown() then return end
+        local ok, err = pcall(B.Layout, w, h)
+        if not ok then ns.Diag.Error("layout", err) end
+    end)
+    local sz = ns.db.windows.barSize
+    bar:SetSize(sz and sz.w or B.WIDTH, sz and sz.h or B.HEIGHT)
+    B.Layout(bar:GetWidth(), bar:GetHeight())
+    B.ApplyAlpha()
 
     -- Alerte au centre de l'écran (non sécurisée) / centre-screen alert
     local al = CreateFrame("Frame", nil, UIParent)
@@ -338,10 +379,115 @@ function B.Build()
         if self.acc < 0.1 then return end
         self.acc = 0
         local ok, err = pcall(B.Update)
-        if not ok then ns.Diag.Error("guidage", err) end
+        if not ok then
+            ns.Diag.Error("guidage", err)
+            -- L'erreur s'affiche aussi sur la barre, pour une capture d'écran
+            -- The error is also shown on the bar, for a screenshot
+            if B.frame and B.frame.infoText then
+                pcall(B.frame.infoText.SetText, B.frame.infoText, U.Color(U.colors.off, TR("Erreur interne : %s (/sdf diag)", tostring(err):sub(1, 90))))
+            end
+        end
     end)
     B.ticker = ticker
     return bar
+end
+
+-- -----------------------------------------------------------------------------
+-- Mise en page selon la taille de la barre (redimensionnement libre).
+-- Tout est recalculé : boutons, textes, barre utilitaire ; rien ne dépasse.
+-- Layout from the bar size (free resize): nothing overflows.
+-- -----------------------------------------------------------------------------
+function B.Metrics(w, h)
+    w = U.Clamp(math.floor(w + 0.5), B.MIN_W, B.MAX_W)
+    h = U.Clamp(math.floor(h + 0.5), B.MIN_H, B.MAX_H)
+    local m = { w = w, h = h }
+    m.slot = U.Clamp(math.floor((w - PAD * 2 - (NS - 1) * GAP) / NS), 26, 96)
+    -- Ligne du haut : listes qui se partagent la place restante
+    local free = w - PAD * 2 - 22 - 4 - (22 + 2 + 22) - 4 - 4
+    m.spec = math.floor(free * 0.46)
+    m.sit = free - m.spec
+    -- Barre utilitaire : en bas, à gauche des boutons de taille (≈ 150 px)
+    local uFit = math.floor((w - PAD * 2 - 160 - (NU - 1) * UGAP) / NU)
+    m.util = U.Clamp(math.min(math.floor(m.slot * 0.62), uFit), 18, 56)
+    m.utilY = -(h - PAD - m.util)
+    m.textY = B.SLOT_Y - m.slot - 8
+    -- Lignes de texte qui tiennent entre les boutons et la barre utilitaire
+    local room = (h - PAD - m.util - 6) - (-m.textY)
+    m.lines = U.Clamp(math.floor(room / 16), 0, 4)
+    m.icon = (m.lines >= 2) and math.min(34, m.lines * 16) or 0
+    return m
+end
+
+function B.Layout(w, h)
+    local bar = B.frame
+    if not bar or InCombatLockdown() then return end
+    local m = B.Metrics(w, h)
+    B.metrics = m
+    bar.specSel:SetWidth(m.spec)
+    bar.specSel:ClearAllPoints()
+    bar.specSel:SetPoint("TOPLEFT", PAD, B.ROW_TOP)
+    bar.sitSel:SetWidth(m.sit)
+    bar.sitSel:ClearAllPoints()
+    bar.sitSel:SetPoint("LEFT", bar.specSel, "RIGHT", 4, 0)
+    bar.prev:ClearAllPoints()
+    bar.prev:SetPoint("LEFT", bar.sitSel, "RIGHT", 4, 0)
+    bar.next:ClearAllPoints()
+    bar.next:SetPoint("LEFT", bar.prev, "RIGHT", 2, 0)
+    bar.config:ClearAllPoints()
+    bar.config:SetPoint("TOPRIGHT", -PAD, B.ROW_TOP)
+    for i, b in ipairs(B.slots) do
+        b:SetSize(m.slot, m.slot)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", PAD + (i - 1) * (m.slot + GAP), B.SLOT_Y)
+        local g = m.slot * 0.22
+        b.glow:ClearAllPoints()
+        b.glow:SetPoint("TOPLEFT", -g, g)
+        b.glow:SetPoint("BOTTOMRIGHT", g, -g)
+    end
+    local tx = PAD + (m.icon > 0 and (m.icon + 8) or 0)
+    bar.nowIcon:SetSize(math.max(1, m.icon), math.max(1, m.icon))
+    bar.nowIcon:ClearAllPoints()
+    bar.nowIcon:SetPoint("TOPLEFT", PAD, m.textY)
+    local offs = { 0, -17, -33, -49 }
+    for i, fs in ipairs(bar.lines) do
+        fs:SetWidth(m.w - tx - PAD)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", tx, m.textY + offs[i])
+        fs:SetShown(i <= m.lines)
+    end
+    for i, b in ipairs(B.utils) do
+        b:SetSize(m.util, m.util)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", PAD + (i - 1) * (m.util + UGAP), m.utilY)
+    end
+    local sb = bar.scaleButtons
+    sb.reset:ClearAllPoints()
+    sb.reset:SetPoint("TOPRIGHT", -(PAD + 14), m.utilY - m.util / 2 + 10)
+end
+
+function B.SaveSize()
+    local bar = B.frame
+    if not bar then return end
+    ns.db.windows.barSize = { w = math.floor(bar:GetWidth() + 0.5), h = math.floor(bar:GetHeight() + 0.5) }
+end
+
+-- Transparence : fond de la barre et barre entière (réglages Apparence).
+-- Transparency: bar background and whole bar (Appearance settings).
+function B.ApplyAlpha()
+    local bar = B.frame
+    if not bar then return end
+    local bg = U.Clamp(ns.db.bgAlpha, 0, 100) / 100
+    bar:SetBackdropColor(0.05, 0.05, 0.07, bg)
+    bar:SetBackdropBorderColor(0.72, 0.58, 0.32, math.max(bg, 0.25))
+    bar:SetAlpha(U.Clamp(ns.db.barAlpha, 20, 100) / 100)
+end
+
+function B.ResetSize()
+    if InCombatLockdown() or not B.frame then return false end
+    ns.db.windows.barSize = nil
+    B.frame:SetSize(B.WIDTH, B.HEIGHT)
+    B.Layout(B.WIDTH, B.HEIGHT)
+    return true
 end
 
 function B.RestorePosition()
@@ -362,6 +508,7 @@ function B.ResetPosition()
     ns.db.scale.bar = 1
     B.RestorePosition()
     if B.frame then B.frame.ApplyScale() end
+    B.ResetSize()
     return true
 end
 
@@ -484,7 +631,9 @@ local function updateCooldown(b, key)
     local start, dur = S.RawCooldown(S.Name(key))
     if start ~= b.cdStart or dur ~= b.cdDur then
         b.cdStart, b.cdDur = start, dur
-        if start and start > 0 and dur and dur > 1.6 then b.cd:SetCooldown(start, dur) else b.cd:Clear() end
+        -- SetCooldown(0, 0) efface la recharge sur tous les clients (Clear() n'existe pas partout)
+        -- SetCooldown(0, 0) clears on every client (Clear() is not always available)
+        if start and start > 0 and dur and dur > 1.6 then b.cd:SetCooldown(start, dur) else b.cd:SetCooldown(0, 0) end
     end
 end
 
@@ -508,8 +657,9 @@ function B.Update()
     for _, b in ipairs(B.slots) do
         local k = b.spellKey
         if k and b:IsShown() then
-            updateCooldown(b, k)
-            tint(b, k, st.t.hostile)
+            local okCd, errCd = pcall(updateCooldown, b, k)
+            if not okCd then ns.Diag.Error("recharge " .. k, errCd) end
+            pcall(tint, b, k, st.t.hostile)
             if now and now[1] == k then
                 b.glow:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
                 b.glow:SetAlpha(pulse)
@@ -523,6 +673,13 @@ function B.Update()
                 setBorder(b, BORDER_IDLE)
             end
         end
+    end
+    -- Grande icône du sort conseillé / large icon of the suggested spell
+    if now and B.metrics and B.metrics.icon > 0 then
+        bar.nowIcon:SetTexture(S.Icon(now[1]))
+        bar.nowIcon:Show()
+    else
+        bar.nowIcon:Hide()
     end
     -- Textes / text
     bar.whyText:SetText(now and U.Color("ffc8c8c8", TR(now[3])) or "")
@@ -547,10 +704,11 @@ function B.Update()
     end
     -- Utilitaire / utility
     local need = E.UtilityNeeds(B.spec, st)
+    B.utilNeed = need
     for _, b in ipairs(B.utils) do
         local k = b.spellKey
         if k and b:IsShown() then
-            updateCooldown(b, k)
+            pcall(updateCooldown, b, k)
             b.missing = need[k] and true or false
             if b.missing then setBorder(b, RED, pulse) else setBorder(b, BORDER_IDLE) end
         end

@@ -31,13 +31,14 @@ local FRAME = addAll(addAll({}, (function() local l = {} for k in pairs(REGION) 
         "SetMovable", "EnableMouse", "EnableMouseWheel", "RegisterForDrag", "StartMoving", "StopMovingOrSizing",
         "CreateFontString", "CreateTexture", "CreateAnimationGroup", "SetFixedFrameStrata", "SetFixedFrameLevel",
         "IsForbidden", "SetID", "GetID", "Raise", "Lower", "IsMouseOver", "SetHitRectInsets", "SetClampRectInsets",
-        "EnableKeyboard", "SetPropagateKeyboardInput", "IsKeyboardEnabled", "SetAttribute", "GetAttribute" })
+        "EnableKeyboard", "SetPropagateKeyboardInput", "IsKeyboardEnabled", "SetAttribute", "GetAttribute", "SetResizable", "StartSizing", "SetResizeBounds" })
 local BACKDROP = addAll({}, { "SetBackdrop", "SetBackdropColor", "SetBackdropBorderColor" })
 local BUTTON = addAll({}, { "SetText", "GetText", "SetEnabled", "Enable", "Disable", "IsEnabled", "RegisterForClicks",
     "LockHighlight", "UnlockHighlight", "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture", "GetFontString", "GetTextWidth",
     "Click", "SetNormalFontObject", "SetFontString", "SetAttribute", "GetAttribute" })
 local CHECK = addAll({}, { "SetChecked", "GetChecked" })
-local COOLDOWN = addAll({}, { "SetCooldown", "Clear", "SetReverse", "SetDrawEdge", "SetHideCountdownNumbers", "SetSwipeColor" })
+-- Pas de Clear() : absent de certains clients (guidage bloqué en jeu, 0.2.2)
+local COOLDOWN = addAll({}, { "SetCooldown", "SetReverse", "SetDrawEdge", "SetHideCountdownNumbers", "SetSwipeColor" })
 -- Pas de méthode SetFrameRef : absente du client Forever (vu en jeu, 0.2.0).
 -- No SetFrameRef method: missing from the Forever client (seen in game).
 local SECURE_HANDLER = addAll({}, { "GetFrameRef", "Execute", "WrapScript", "UnwrapScript" })
@@ -86,7 +87,14 @@ function Widget:IsVisible()
     return true
 end
 function Widget:SetShown(v) if v then self:Show() else self:Hide() end end
-function Widget:SetSize(w, h) self.__w, self.__h = w, h end
+function Widget:SetSize(w, h)
+    local changed = (self.__w ~= w or self.__h ~= h)
+    self.__w, self.__h = w, h
+    if changed then self:__fire("OnSizeChanged", w, h) end
+end
+function Widget:SetResizable(v) self.__resizable = v end
+function Widget:SetResizeBounds(a, b, c, d) self.__bounds = { a, b, c, d } end
+function Widget:StartSizing() protectedCheck(self, "StartSizing"); self.__sizing = true end
 function Widget:SetWidth(w) self.__w = w end
 function Widget:SetHeight(h) self.__h = h end
 function Widget:GetWidth() return self.__w end
@@ -134,7 +142,7 @@ function Widget:EnableMouse() end
 function Widget:EnableMouseWheel() end
 function Widget:RegisterForDrag() end
 function Widget:StartMoving() protectedCheck(self, "StartMoving"); self.__moving = true end
-function Widget:StopMovingOrSizing() end
+function Widget:StopMovingOrSizing() self.__sizing = false end
 function Widget:CreateFontString(name, layer, font) local fsw = newWidget("FontString", addAll(addAll({}, (function() local l = {} for k in pairs(REGION) do l[#l + 1] = k end return l end)()), (function() local l = {} for k in pairs(FONTSTRING) do l[#l + 1] = k end return l end)()), name, self); rawset(fsw, "__font", font); return fsw end
 function Widget:CreateTexture(name) return newWidget("Texture", addAll(addAll({}, (function() local l = {} for k in pairs(REGION) do l[#l + 1] = k end return l end)()), (function() local l = {} for k in pairs(TEXTURE) do l[#l + 1] = k end return l end)()), name, self) end
 function Widget:CreateAnimationGroup()

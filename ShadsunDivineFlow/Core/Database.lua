@@ -27,6 +27,8 @@ local DEFAULTS = {
     opener = "elite",       -- sceau à debuff en ouverture : elite | always | never
     consecMana = 30,        -- pas de Consécration sous ce % de mana
     emergencyHP = 35,       -- seuil « urgence » (% de vie)
+    bgAlpha = 88,           -- opacité du fond de la barre (%)
+    barAlpha = 100,         -- opacité de toute la barre (%)
     page = { ret = 1, prot = 5 },
     minimap = { hide = false, minimapPos = 215 },
     windows = {},
@@ -65,6 +67,8 @@ function DB.Sanitize(db)
     if db.opener ~= "always" and db.opener ~= "never" then db.opener = "elite" end
     db.consecMana = U.Clamp(db.consecMana, 0, 90)
     db.emergencyHP = U.Clamp(db.emergencyHP, 10, 60)
+    db.bgAlpha = U.Clamp(db.bgAlpha, 0, 100)
+    db.barAlpha = U.Clamp(db.barAlpha, 20, 100)
     db.page.ret = U.Clamp(db.page.ret, 1, 99)
     db.page.prot = U.Clamp(db.page.prot, 1, 99)
 end

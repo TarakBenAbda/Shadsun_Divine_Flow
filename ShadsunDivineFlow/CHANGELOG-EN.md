@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 – December 2026
+- Fixed: guidance did not show in game (no highlighted button, empty text lines). Clearing cooldowns used a function missing from the client; each button is now handled separately and any error is shown on the bar (send it with /sdf diag).
+- Free resize: drag the bottom-right corner (out of combat, bar unlocked). Buttons, lists, text and utility bar adapt; size is saved. "Reset bar position" also restores the original size.
+- Adjustable transparency in Settings > General > Appearance: bar background (0–100 %) and whole bar (20–100 %).
+- More visible guidance: large icon of the suggested spell next to "Now".
+- Utility bar: only one blessing and one aura recommended (Retribution: Might, or Wisdom when mana is low; Sanctity Aura if learned. Protection: Kings, Retribution Aura). Each button's tooltip says what it is for, whether it is recommended, and that only one of your blessings fits on a target.
+- New, more readable logo and icon (Aurelia in red, black and gold armour; two-handed hammer).
+
 ## 0.2.2 – December 2026
 - New logo (Aurelia as a paladin, shield and hammer, purple and gold): minimap button, bar Settings button and add-on list icon, large medallion at the top left of the window (as in the other Shadsun add-ons), logo in Escape > Options > AddOns.
 - Install and update from the Shadsun Gold Lens app (Divine Flow page).

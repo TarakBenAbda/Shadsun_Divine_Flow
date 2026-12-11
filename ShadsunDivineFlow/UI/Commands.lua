@@ -14,7 +14,7 @@ local function help()
     print(TR("  /sdf config : fenêtre de réglages"))
     print(TR("  /sdf ret | prot | auto : spécialisation des barres"))
     print(TR("  /sdf lock : verrouiller / déverrouiller la barre"))
-    print(TR("  /sdf reset : replacer la barre (taille 100 %)"))
+    print(TR("  /sdf reset : replacer la barre (taille d'origine)"))
     print(TR("  /sdf diag : rapport de diagnostic à copier"))
     print(TR("  /sdf minimap on|off : bouton de la minicarte"))
     print(TR("  /sdf lang auto|fr|en : langue de l'add-on (après rechargement)"))
@@ -40,7 +40,7 @@ SlashCmdList.SHADSUNDIVINEFLOW = function(msg)
         U.Print(ns.db.locked and TR("barre verrouillée.") or TR("barre déverrouillée : tire-la pour la déplacer."))
         ns.Fire("SETTINGS_CHANGED")
     elseif cmd == "reset" then
-        if ns.Bar.ResetPosition() then U.Print(TR("Barre replacée en bas au centre, taille 100 %.")) else U.Print(TR("Impossible en combat.")) end
+        if ns.Bar.ResetPosition() then U.Print(TR("Barre replacée en bas au centre, taille d'origine.")) else U.Print(TR("Impossible en combat.")) end
     elseif cmd == "diag" or cmd == "status" then
         ns.UI.ShowReport()
     elseif cmd == "minimap" then
