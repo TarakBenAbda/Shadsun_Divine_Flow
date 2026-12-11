@@ -778,11 +778,12 @@ local function updateCooldown(b, key)
     end
 end
 
--- Texte d'une durée : « 1h », « 13m », « 45 », « 4.2 » / duration text
+-- Texte d'une durée : « 1h », « 13 » (minutes), « 45 » (secondes), « 4.2 »
+-- Duration text: "1h", "13" (minutes), "45" (seconds), "4.2"
 function B.FormatTime(sec, precise)
     if not sec or sec <= 0 then return "" end
     if sec >= 3600 then return math.floor(sec / 3600 + 0.5) .. "h" end
-    if sec >= 60 then return math.floor(sec / 60 + 0.5) .. "m" end
+    if sec >= 60 then return tostring(math.floor(sec / 60 + 0.5)) end
     if precise and sec < 10 then return string.format("%.1f", sec) end
     return tostring(math.floor(sec + 0.5))
 end

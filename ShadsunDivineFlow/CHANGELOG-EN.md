@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.6 – December 2026
+- Timers: minutes are shown without "m" ("13" instead of "13m"), like other in-game timers; "h" stays for hours.
+
 ## 0.3.5 – December 2026
 - More visible timers: a large white outlined number in the centre of the icon (cooldown first, otherwise remaining seal, blessing or aura duration), sized to the button, and an orange gauge under the button that drains with the effect.
 
