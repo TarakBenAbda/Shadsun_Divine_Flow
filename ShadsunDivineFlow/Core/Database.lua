@@ -21,6 +21,7 @@ local DEFAULTS = {
     show = true,            -- barre affichée
     visMode = "always",     -- always | combat (seulement en combat)
     gameBars = true,        -- couleurs aussi sur les barres d'action du jeu
+    hud = false,            -- guidage au centre de l'écran
     locked = false,         -- barre verrouillée (pas de déplacement)
     utility = true,         -- barre utilitaire
     showNext = true,        -- ligne « Ensuite »

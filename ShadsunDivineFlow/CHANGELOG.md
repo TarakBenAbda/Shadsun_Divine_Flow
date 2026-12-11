@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 0.4.6 – décembre 2026
+- Nouveau : « Guidage au centre de l'écran » (onglet Général, désactivé par défaut). Grande icône du sort à lancer avec sa touche en grand, nom du sort, raison, et l'étape à surveiller avec ses icônes, au milieu de l'écran. Visible en combat ou avec une cible ennemie, aussi quand la barre est masquée. Il laisse passer les clics ; pour le déplacer, garde la fenêtre des réglages ouverte et tire-le. « Replacer » le remet à sa place.
+
 ## 0.4.5 – décembre 2026
 - Couleurs sur tes barres du jeu même quand la barre Divine Flow est masquée : le guidage continue de tourner pour elles tant que l'option est cochée. Décochée et barre masquée, l'add-on ne calcule plus rien.
 - Onglet Général : « Replacer la barre » passe en fin de colonne, après les cases à cocher.

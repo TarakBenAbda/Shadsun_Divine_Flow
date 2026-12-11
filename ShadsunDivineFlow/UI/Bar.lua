@@ -758,6 +758,7 @@ function B.ResetPosition()
     ns.db.windows.bar = nil
     ns.db.scale.bar = nil
     B.RestorePosition()
+    if ns.Hud then ns.Hud.Reset() end
     if B.frame then B.frame.ApplyScale() end
     B.ResetSize()
     return true
@@ -1064,8 +1065,9 @@ function B.Update()
     -- barres du jeu (si l'option est active) / hidden bar: guidance still
     -- runs for the game-bar colours
     local visible = bar:IsShown()
-    if not visible and not ns.db.gameBars then
+    if not visible and not ns.db.gameBars and not ns.db.hud then
         if ns.GameBars then pcall(ns.GameBars.Paint, nil) end
+        if ns.Hud then pcall(ns.Hud.Update, nil) end
         return
     end
     local st = E.Snapshot()
@@ -1077,6 +1079,10 @@ function B.Update()
         local watchH
         for _, a in ipairs(alerts) do if a.watch then watchH = a; break end end
         paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse)
+        if ns.Hud then
+            local okH, errH = pcall(ns.Hud.Update, st, now, watchH)
+            if not okH then ns.Diag.Error("guidage au centre", errH) end
+        end
         return
     end
     -- Étape « à surveiller » : bouton concerné encadré en orange
@@ -1187,6 +1193,10 @@ function B.Update()
     end
     -- Mêmes couleurs sur les barres d'action du jeu / same colours on the game bars
     paintGameBars(now, nxt, watch, need, pulse)
+    if ns.Hud then
+        local okH, errH = pcall(ns.Hud.Update, st, now, watch)
+        if not okH then ns.Diag.Error("guidage au centre", errH) end
+    end
 end
 
 -- -----------------------------------------------------------------------------

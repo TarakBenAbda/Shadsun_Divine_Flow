@@ -144,7 +144,7 @@ function Widget:SetToplevel() end
 function Widget:SetClampedToScreen() end
 function Widget:SetClampRectInsets(l, r, t, b) self.__clampInsets = { l, r, t, b } end
 function Widget:SetMovable() end
-function Widget:EnableMouse() end
+function Widget:EnableMouse(v) self.__mouse = v and true or false end
 function Widget:EnableMouseWheel() end
 function Widget:RegisterForDrag() end
 function Widget:StartMoving() protectedCheck(self, "StartMoving"); self.__moving = true end

@@ -159,6 +159,8 @@ local function buildGeneral(page)
         "Vert, bleu, orange et rouge aussi sur tes propres barres d'action, là où tu as placé les mêmes sorts. Fonctionne aussi quand la barre Divine Flow est masquée.", function()
             if ns.GameBars then ns.GameBars.Refresh() end
         end)
+    check(page, "Guidage au centre de l'écran", "hud", col2, -224,
+        "Grande icône du sort à lancer avec sa touche, « Maintenant » et l'étape à surveiller, au milieu de l'écran, en combat ou avec une cible ennemie. Fonctionne aussi quand la barre est masquée. Pour le déplacer : garde cette fenêtre ouverte et tire le panneau.")
     local vis = W.Select(page, half, "Affichage : ", UI.VIS_OPTIONS, function() return ns.db.visMode end, function(v)
         ns.db.visMode = v
         if not ns.Bar.ApplyVisibility() then setStatus(TR("La barre changera à la fin du combat."), U.colors.gold) end

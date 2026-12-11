@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.6 – December 2026
+- New: "Guidance in the centre of the screen" (General tab, off by default). Big icon of the spell to cast with its key in large, spell name, reason, and the step to watch with its icons, in the middle of the screen. Visible in combat or with an enemy target, also when the bar is hidden. Click-through; to move it, keep the settings window open and drag it. "Reset" puts it back.
+
 ## 0.4.5 – December 2026
 - Colours on your game bars even when the Divine Flow bar is hidden: guidance keeps running for them while the option is on. Off and bar hidden, the add-on computes nothing.
 - General tab: "Reset the bar" moves to the end of the column, after the checkboxes.

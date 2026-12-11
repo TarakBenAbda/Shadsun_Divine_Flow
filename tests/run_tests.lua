@@ -475,6 +475,26 @@ check("Barres du jeu : option désactivée → plus aucun cadre", not ov:IsShown
 ns.db.gameBars = true
 _G.ActionButton1, _G.ActionButton2, M.actions = nil, nil, nil
 ns.GameBars.Scan()
+-- Guidage au centre de l'écran / centre-screen guidance
+ns.db.hud = true
+tick(ns)
+local hud = ns.Hud.frame
+check("Guidage au centre : grande icône du sort conseillé, sa touche en grand et « Maintenant »",
+    hud and hud:IsShown() and hud.icon.__tex == ns.Spells.Icon(nk) and hud.key.__text == keyWanted
+    and (hud.now.__text or ""):find(ns.Spells.Name(nk), 1, true) ~= nil, hud and hud.now.__text)
+check("Guidage au centre : laisse passer les clics (fenêtre des réglages fermée)", hud.__mouse == false)
+ns.UI.Show()
+tick(ns)
+check("Guidage au centre : déplaçable quand la fenêtre des réglages est ouverte", hud.__mouse == true and hud.hint:IsShown())
+ns.UI.Hide()
+tick(ns)
+ns.Bar.SetShown(false)
+tick(ns)
+check("Guidage au centre : fonctionne aussi quand la barre est masquée", not barF:IsShown() and hud:IsShown())
+ns.Bar.SetShown(true)
+ns.db.hud = false
+tick(ns)
+check("Guidage au centre : option désactivée → masqué", not hud:IsShown())
 
 -- Valeurs secrètes du client (vie, auras de la cible) / client secret values
 local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
