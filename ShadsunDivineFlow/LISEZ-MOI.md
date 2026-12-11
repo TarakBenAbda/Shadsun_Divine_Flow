@@ -1,4 +1,4 @@
-# Shadsun Divine Flow 0.3.12
+# Shadsun Divine Flow 0.4.0
 
 Barre de combat pour paladin Protection et Vindicte (WoW Forever 1.60.1, interface 16001). Elle s'ajoute à tes barres d'action sans les remplacer.
 
@@ -11,7 +11,8 @@ Barre de combat pour paladin Protection et Vindicte (WoW Forever 1.60.1, interfa
 ## Utilisation
 - Liste de gauche : spécialisation (Auto selon les talents, Vindicte ou Protection). Liste suivante : situation (hors combat).
 - En combat : « < » et « > » (ou leurs touches) changent de situation.
-- Bouton vert = sort conseillé, bordure bleue = suivant. Les lignes sous les boutons donnent le sort, la raison, le suivant et les alertes.
+- Bouton vert = sort conseillé, bordure bleue = suivant, bordure orange = étape à surveiller. Les lignes sous les boutons donnent le sort, la raison, le suivant, puis « À surveiller » (ce que le jeu cache en combat, comme les échos) ou un message.
+- Onglet « Situations » de la fenêtre (`/sdf config`) : guide complet de chaque situation (quand la choisir, l'idée, chaque sort et pourquoi, à surveiller, erreurs fréquentes, rythme à retenir). Survole une icône pour l'info-bulle du sort ; clic sur un titre pour ouvrir ou fermer une section ; molette pour faire défiler. Les sorts absents de ton grimoire (autre spécialisation, talent ou niveau) sont grisés.
 - Rangée du bas : barre utilitaire ; bordure rouge = aura, bénédiction ou Fureur vertueuse absente.
 - Barre déplaçable en la tirant (hors combat, si elle n'est pas verrouillée).
 

@@ -44,7 +44,7 @@ local JUDGE_DEBUFF = { crusader = "jotc", wisdom = "jow" }
 local STUN = { justice = 3, repentance = 6 }
 -- Sorts qui laissent un effet sur toi / spells leaving an effect on you
 T.SELF = { command = 1, righteousness = 1, crusader = 1, wisdom = 1, light = 1, justiceSeal = 1, fury = 1,
-    holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1, sanctity = 1,
+    holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1,
     concentration = 1, bubble = 1, divProt = 1, bulwark = 1 }
 
 local function learned()
@@ -219,7 +219,12 @@ end
 function T.Recall(instance, isNew, newCount, now)
     if not instance then return nil end
     local a = T.inst[instance]
-    if a then return a end
+    if a then
+        -- Sceau suivi retrouvé par son instance : sa disparition sera vue
+        -- Tracked seal found by instance: its removal will be noticed
+        if a.key and a.key == T.seal and S.CATALOG[a.key] and S.CATALOG[a.key].seal then T.sealInst = instance end
+        return a
+    end
     local p = T.pending
     if isNew and newCount == 1 and p and (now - p.at) <= 1.5 then
         local dur = T.Duration(p.key)
@@ -263,6 +268,27 @@ T.echo = { inst = nil, count = 0, at = 0, source = "none" }
 -- Aura event and echo trace during fights (diagnostic)
 T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unreadable = 0, found = 0 }
 T.echoLog = {}
+-- Talent Courroux descellé connu ? (sort du talent, ou écho déjà vu)
+-- Unsealed Wrath known? (talent spell, or an echo already seen)
+function T.HasUnsealed()
+    local id = S.EFFECTS.unsealed and S.EFFECTS.unsealed.id
+    if id and IsPlayerSpell then
+        local ok, v = pcall(IsPlayerSpell, id)
+        if ok and U.Plain(v) then return true end
+    end
+    return learned().echoId ~= nil
+end
+
+-- Durée d'un coup de l'arme principale (secours 3 s) / main-hand swing time
+function T.Swing()
+    if UnitAttackSpeed then
+        local ok, mh = pcall(UnitAttackSpeed, "player")
+        mh = ok and tonumber(U.Plain(mh)) or nil
+        if mh and mh > 0.5 and mh < 6 then return mh end
+    end
+    return 3
+end
+
 -- Pas d'estimation : en 0.3.10, une aura nouvelle sous Autorité était prise
 -- pour l'écho ; débuffs et effets d'arme faussaient le compte (vu en jeu).
 -- No guessing: a new aura under Command was taken for the echo in 0.3.10.

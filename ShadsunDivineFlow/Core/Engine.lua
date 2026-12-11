@@ -17,7 +17,7 @@ local E = {}
 ns.Engine = E
 
 local SEALS = { "command", "righteousness", "crusader", "wisdom", "light", "justiceSeal", "fury" }
-local AURAS = { "retAura", "devotion", "sanctity", "concentration" }
+local AURAS = { "retAura", "devotion", "concentration" }
 local BLESSINGS = { "might", "bWisdom", "kings" }
 
 -- Pourcentage, ou nil si la valeur est secrète ou absente.
@@ -125,6 +125,12 @@ function E.Snapshot()
         if tc then st.echo, st.echoKnown, st.echoSource = tc, true, T.echo.source
         else st.echo, st.echoKnown, st.echoSource = 0, false, "unknown" end
     end
+    -- Courroux descellé (talent) et libération des échos après Piété
+    -- Unsealed Wrath (talent) and echo release after Righteousness
+    st.unsealed = T and T.HasUnsealed() or false
+    if T and st.seal == "righteousness" and T.casts.righteousness then
+        st.releasing = (st.now - T.casts.righteousness) < (T.Swing() + 0.2)
+    end
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
     st.forbearance = S.HasEffect(pdebuffs, "forbearance") and true or false
@@ -216,7 +222,7 @@ function E.Evaluate(sit, st)
 end
 
 -- Bénédiction et aura recommandées (une seule de chaque) / recommended blessing and aura
--- Vindicte : Puissance (Sagesse si mana < 30 %) ; aura de sainteté si apprise, sinon vindicte.
+-- Vindicte : Puissance (Sagesse si mana < 30 %) ; aura de vindicte (la sainteté n'existe plus dans Forever).
 -- Protection : Rois si appris, sinon Sagesse ; aura de vindicte (menace), sinon dévotion.
 function E.Recommended(spec, st)
     local function first(list) for _, k in ipairs(list) do if S.Known(k) then return k end end end
@@ -227,7 +233,7 @@ function E.Recommended(spec, st)
         r.aura = first({ "retAura", "devotion" })
     else
         r.blessing = (mana < 30) and first({ "bWisdom", "might" }) or first({ "might", "bWisdom", "kings" })
-        r.aura = first({ "sanctity", "retAura", "devotion" })
+        r.aura = first({ "retAura", "devotion" })
     end
     return r
 end
@@ -238,7 +244,6 @@ E.UTIL_ROLE = {
     bWisdom = "Bénédiction de sagesse : regain de mana. À prendre à la place quand le mana manque.",
     kings = "Bénédiction des rois : +10 % à toutes les caractéristiques. La meilleure en Protection.",
     retAura = "Aura de vindicte : dégâts sacrés à qui te frappe. L'aura du tank (menace).",
-    sanctity = "Aura de sainteté : +10 % de dégâts sacrés. La meilleure aura en Vindicte.",
     devotion = "Aura de dévotion : armure en plus, si tu prends trop de dégâts.",
     concentration = "Aura de concentration : sorts moins interrompus.",
     cleanse = "Épuration : retire un poison, une maladie ou un effet magique (toi ou l'allié ciblé).",

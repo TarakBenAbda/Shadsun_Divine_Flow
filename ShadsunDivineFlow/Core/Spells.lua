@@ -58,7 +58,8 @@ S.CATALOG = {
     kings         = { id = 20217,   en = "Blessing of Kings",        fr = "Bénédiction des rois",      blessing = true },
     retAura       = { id = 7294,    en = "Retribution Aura",         fr = "Aura de vindicte",          aura = true },
     devotion      = { id = 465,     en = "Devotion Aura",            fr = "Aura de dévotion",          aura = true },
-    sanctity      = { id = 20218,   en = "Sanctity Aura",            fr = "Aura de sainteté",          aura = true },
+    -- Aura de sainteté : retirée du jeu dans WoW Forever (non cataloguée)
+    -- Sanctity Aura: removed from WoW Forever (not listed)
     concentration = { id = 19746,   en = "Concentration Aura",       fr = "Aura de concentration",     aura = true },
     cleanse       = { id = 4987,    en = "Cleanse",                  fr = "Épuration" },
     bop           = { id = 1022,    en = "Blessing of Protection",   fr = "Bénédiction de protection" },

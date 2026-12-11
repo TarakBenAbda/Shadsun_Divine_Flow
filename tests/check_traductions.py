@@ -97,6 +97,7 @@ def english():
     en = {}
     pair = re.compile(r'\[\s*' + STR + r'\s*\]\s*=\s*' + STR)
     src = open(os.path.join(ADDON, "Locale", "enUS.lua"), encoding="utf-8").read()
+    src += open(os.path.join(ADDON, "Locale", "enUS_guide.lua"), encoding="utf-8").read()
     for m in pair.finditer(src):
         en[m.group(1).replace('\\"', '"').replace("\\n", "\n")] = m.group(2).replace('\\"', '"').replace("\\n", "\n")
     return en

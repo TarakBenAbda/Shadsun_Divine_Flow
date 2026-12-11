@@ -37,7 +37,9 @@ local function sealOn(st, key) return st.seal == key and not (st.sealLeft and st
 -- Retour en Autorité seulement quand les échos sont dépensés (Courroux descellé)
 local function needCommand(st)
     if sealOn(st, "command") then return false end
-    if st.seal == "righteousness" and st.echo > 0 then return false end
+    -- Échos à libérer : on attend un coup sous Piété (nombre connu, ou passage en
+    -- Piété il y a moins d'un coup d'arme) / echoes to release: wait one swing
+    if st.seal == "righteousness" and (st.echo > 0 or st.releasing) then return false end
     return true
 end
 
@@ -62,8 +64,13 @@ local function retAlerts(st, out)
         out[#out + 1] = { "Laisse partir un coup sous Piété, puis reviens en Autorité" }
     end
     if not st.seal and (st.combat or st.t.hostile) then out[#out + 1] = { "Aucun sceau actif" } end
-    if st.seal == "command" and st.echoKnown == false and st.combat then
-        out[#out + 1] = { "Charges de Courroux descellé cachées en combat : à 3, passe en Piété" }
+    -- À surveiller (le jeu cache le nombre d'échos) : ligne avec icônes et
+    -- bouton Piété surligné ; puis, après Piété, un coup avant l'Autorité.
+    -- Watch line (echo count hidden): icons and Righteousness button outlined.
+    if st.releasing then
+        out[#out + 1] = { "À surveiller : un coup sous Piété, puis remets l'Autorité", watch = "command" }
+    elseif st.seal == "command" and st.echoKnown == false and st.unsealed and st.combat then
+        out[#out + 1] = { "À surveiller : à 3 %s Écho d'autorité, passe en %s", watch = "righteousness", icons = { "command", "righteousness" } }
     end
 end
 
@@ -122,6 +129,7 @@ SIT.LIST = {
             { "command", needCommand, "Remets le Sceau d'autorité", solo = true },
             { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt" },
             { "consecration", consecOK, "Consécration sous le groupe" },
+            { "holyWrath", function(st) return st.t.holy end, "Morts-vivants ou démons regroupés : Colère divine" },
             { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
             { "strike", nil, "Frappe sacrée : rafraîchit tes Jugements" },
             SWAP,
@@ -226,7 +234,7 @@ SIT.LIST = {
 
 -- Barre utilitaire par spécialisation / utility bar per spec
 SIT.UTILITY = {
-    ret = { "might", "bWisdom", "kings", "retAura", "sanctity", "cleanse", "bop", "loh" },
+    ret = { "might", "bWisdom", "kings", "retAura", "devotion", "cleanse", "bop", "loh" },
     prot = { "rf", "kings", "bWisdom", "retAura", "devotion", "cleanse", "bop", "loh" },
 }
 

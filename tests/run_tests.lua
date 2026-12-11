@@ -351,11 +351,16 @@ check("Plusieurs ennemis, mana bas : Consécration écartée et signalée", nowK
 unit.player.mana = 5000
 tick(ns)
 check("Plusieurs ennemis, mana suffisant : Consécration", nowKey(ns) == "consecration")
+unit.target.ctype = "Mort-vivant"
+cds["Consécration"] = { M.time, 8 }
+tick(ns)
+check("Plusieurs ennemis, morts-vivants : Colère divine conseillée après la Consécration", nowKey(ns) == "holyWrath", nowKey(ns))
+unit.target.ctype = nil; cds["Consécration"] = nil
 M.inFight = false
 -- Utilitaire : aura et bénédiction absentes
-check("Utilitaire : une seule bénédiction (Puissance) et une seule aura (Sainteté) signalées",
-    ns.Bar.utils[1].missing and ns.Bar.utils[5].missing and not ns.Bar.utils[2].missing
-    and not ns.Bar.utils[3].missing and not ns.Bar.utils[4].missing)
+check("Utilitaire : une seule bénédiction (Puissance) et une seule aura (Vindicte ; la Sainteté n'existe plus) signalées",
+    ns.Bar.utils[1].missing and ns.Bar.utils[4].missing and not ns.Bar.utils[2].missing
+    and not ns.Bar.utils[3].missing and not ns.Bar.utils[5].missing)
 unit.player.mana = 1000
 tick(ns)
 check("Utilitaire : mana bas → Bénédiction de sagesse recommandée à la place", ns.Bar.utils[2].missing and not ns.Bar.utils[1].missing)
@@ -461,8 +466,35 @@ do
     check("Combat, noms cachés : sceau reconnu par son numéro d'instance (pas de « Remets le sceau »)",
         st.seal == "command" and st.hidden.auras and nowKey(ns) == "judgement", tostring(st.seal) .. " / " .. tostring(nowKey(ns)))
     check("Combat, noms cachés : bénédiction toujours vue (pas de repère rouge)", st.blessing == true)
-    check("Combat, charges cachées : échange de sceaux non conseillé à l'aveugle, rappel affiché",
-        st.echoKnown == false and st.echo == 0 and (ns.Bar.last.alerts[1] or {})[1] ~= nil)
+    check("Combat, charges cachées, talent absent : pas d'étape « à surveiller »", st.echoKnown == false and not ns.Bar.watch)
+    _G.IsPlayerSpell = function(id) return id == 1310735 end
+    tick(ns)
+    st = ns.Bar.last.st
+    local rbW = slotOf(ns, "righteousness")
+    local txtW = ns.Bar.frame.infoText.__text or ""
+    check("Combat, charges cachées : « À surveiller : à 3 [icône] Écho d'autorité, passe en [icône] Piété (touche) », bouton Piété en orange",
+        st.echoKnown == false and st.echo == 0 and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
+        and txtW:find("Écho d'autorité", 1, true) and txtW:find("|T", 1, true) and txtW:find("Sceau de piété", 1, true)
+        and rbW.__border and rbW.__border[1] == 1 and rbW.__border[2] == 0.6, txtW)
+    -- Passage en Piété : un coup d'arme (2,6 s) avant de remettre l'Autorité
+    _G.UnitAttackSpeed = function() return 2.6 end
+    local savedAuras = auras.player.HELPFUL
+    auras.player.HELPFUL = { savedAuras[2], savedAuras[3] }   -- l'Autorité part, le reste demeure (noms cachés)
+    cast(21084)
+    M.time = M.time + 1
+    tick(ns)
+    local relTxt = ns.Bar.frame.infoText.__text or ""
+    check("Après Piété : pas de retour immédiat en Autorité, « À surveiller : un coup sous Piété » (Autorité encadrée)",
+        ns.Bar.last.st.releasing and nowKey(ns) ~= "command" and relTxt:find("un coup sous Piété", 1, true) ~= nil
+        and ns.Bar.watch.watch == "command", relTxt)
+    M.time = M.time + 2
+    tick(ns)
+    check("Un coup d'arme plus tard (2,6 s) : « Remets le Sceau d'autorité »", not ns.Bar.last.st.releasing and nowKey(ns) == "command", nowKey(ns))
+    cast(20375)
+    auras.player.HELPFUL = savedAuras
+    ns.Tracker.cdStart = {}
+    tick(ns)
+    _G.IsPlayerSpell, _G.UnitAttackSpeed = nil, nil
     cast(20271)
     tick(ns)
     local jb2 = slotOf(ns, "judgement")
@@ -780,12 +812,57 @@ check("Liste « Consécration » : seuil de mana", ns.db.consecMana == 50)
 local spec = findSelect("Spécialisation : ")
 spec:Click(); ns.W.Menu.Find("Vindicte"):Click()
 check("Liste « Spécialisation » : retour en Vindicte, barres changées", ns.Bar.spec == "ret" and bar:GetAttribute("first") == 1)
--- Situations : aide-mémoire
+-- Situations : guide complet / full guide
 f.tabs:Select("situations")
 local sw = ns.UI.sitWidgets
-check("Onglet Situations : priorités numérotées", (sw.prio.__text or ""):find("^1%. ") ~= nil)
+local function guideTexts()
+    local out = {}
+    for i = 1, ns.UI.guideUsed.text do out[#out + 1] = ns.UI.guidePool.text[i].__text or "" end
+    for i = 1, ns.UI.guideUsed.head do out[#out + 1] = ns.UI.guidePool.head[i]:GetText() or "" end
+    return table.concat(out, "\n")
+end
+local gt = guideTexts()
+check("Guide : sections « Quand choisir », « L'idée », « Le déroulé » ouvertes, « Erreurs fréquentes » repliée",
+    gt:find("▼  Quand choisir cette situation", 1, true) and gt:find("▼  Le déroulé, étape par étape", 1, true)
+    and gt:find("▶  Erreurs fréquentes", 1, true) and gt:find("Ton sceau ajoute des dégâts sacrés", 1, true) ~= nil)
+check("Guide : chaque étape avec le nom du sort et son explication (Jugement)", gt:find("Jugement dès qu'il est prêt : gros dégâts", 1, true) ~= nil)
+check("Guide : partie commune (échos, Épuration)", gt:find("Courroux descellé et les échos", 1, true) and gt:find("Bénédictions, auras et Épuration", 1, true) ~= nil)
+-- Ouvrir une section repliée / open a folded section
+local mh
+for i = 1, ns.UI.guideUsed.head do
+    if (ns.UI.guidePool.head[i]:GetText() or ""):find("Erreurs fréquentes", 1, true) then mh = ns.UI.guidePool.head[i] end
+end
+mh:Click()
+check("Guide : clic sur « Erreurs fréquentes » → section dépliée", guideTexts():find("Laisser le sceau tomber", 1, true) ~= nil)
+mh = nil
+for i = 1, ns.UI.guideUsed.head do
+    if (ns.UI.guidePool.head[i]:GetText() or ""):find("Erreurs fréquentes", 1, true) then mh = ns.UI.guidePool.head[i] end
+end
+mh:Click()
+check("Guide : second clic → repliée", guideTexts():find("Laisser le sceau tomber", 1, true) == nil)
+-- Info-bulle du jeu sur une icône / game tooltip on an icon
+local ic1 = ns.UI.guidePool.icon[1]
+ic1:GetScript("OnEnter")(ic1)
+check("Guide : survol d'une icône → info-bulle du jeu du sort (SetSpellByID)", GameTooltip.__spell ~= nil)
+GameTooltip:Hide()
+-- Défilement à la molette, borné / bounded wheel scroll
+local sc = ns.UI.guide.scroll
+sc:GetScript("OnMouseWheel")(sc, -50)
+check("Guide : défilement à la molette, borné à la fin du texte", sc:GetVerticalScroll() > 0
+    and sc:GetVerticalScroll() <= (ns.UI.guide.maxV or 0))
+sc:GetScript("OnMouseWheel")(sc, 50)
+check("Guide : retour en haut", sc:GetVerticalScroll() == 0)
+-- Sorts absents du grimoire : signalés automatiquement (spécialisation active)
 sw.sel:Click(); ns.W.Menu.Find("Protection · Urgence"):Click()
-check("Onglet Situations : sorts non appris signalés", (sw.prio.__text or ""):find("non appris", 1, true) ~= nil)
+gt = guideTexts()
+local allMatch, anyUnknown = true, false
+for i = 1, ns.UI.guideUsed.icon do
+    local ic = ns.UI.guidePool.icon[i]
+    if ic.tex.__desat ~= (not ns.Spells.Known(ic.key)) then allMatch = false end
+    if not ns.Spells.Known(ic.key) then anyUnknown = true end
+end
+check("Guide : sorts absents de ton grimoire grisés et signalés automatiquement (selon la spécialisation active)",
+    allMatch and anyUnknown and gt:find("Pas dans tes sorts actuels", 1, true) ~= nil)
 sw.show:Click()
 check("« Afficher sur la barre » : passe en Protection, page Urgence", ns.Bar.spec == "prot" and ns.Bar.page == 8)
 -- Diagnostic
@@ -874,6 +951,13 @@ for _, tab in ipairs({ "general", "keys", "situations" }) do
     end
 end
 check("Interface en anglais : aucun texte français (hors noms de sorts du client)", #leftovers == 0, leftovers[1])
+fe.tabs:Select("situations")
+local gtE = {}
+for i = 1, nsE.UI.guideUsed.text do gtE[#gtE + 1] = nsE.UI.guidePool.text[i].__text or "" end
+for i = 1, nsE.UI.guideUsed.head do gtE[#gtE + 1] = nsE.UI.guidePool.head[i]:GetText() or "" end
+gtE = table.concat(gtE, "\n")
+check("Guide en anglais : titres et explications traduits", gtE:find("Step by step", 1, true) and gtE:find("When to choose this situation", 1, true)
+    and not gtE:find("Quand choisir", 1, true) and not gtE:find("Ton sceau ajoute", 1, true), gtE:sub(1, 120))
 check("Raccourcis en anglais dans la liste du jeu", _G["BINDING_NAME_CLICK ShadsunDivineFlowSlot1:LeftButton"] == "Button 1")
 M.locale = "frFR"
 
@@ -928,6 +1012,13 @@ if os.getenv("SDF_LAYOUT") then
     function rect(w)
         if cache[w] then return cache[w] end
         if w == F then cache[w] = { l = 0, t = 0, w = F:GetWidth(), h = F:GetHeight() }; return cache[w] end
+        -- Zone qui défile ancrée par deux coins : marges de son cadre
+        -- Scroll frame anchored by two corners: its holder's insets
+        if w.__type == "ScrollFrame" and w.__parent then
+            local pr = rect(w.__parent)
+            cache[w] = { l = pr.l + 10, t = pr.t + 8, w = pr.w - 26, h = pr.h - 16 }
+            return cache[w]
+        end
         local p = w.__point
         local parent = w.__parent or F
         local tw, th = size(w)
@@ -957,7 +1048,15 @@ if os.getenv("SDF_LAYOUT") then
             if w ~= F and visible(w) and (w.__type == "Button" or w.__type == "CheckButton" or w.__type == "FontString" or w.__type == "EditBox")
                 and not (w.__type == "FontString" and w.__parent and (w.__parent.__type == "Button") and not w.__parent.spellKey) then
                 local r = rect(w)
-                if w.__type == "EditBox" and w.__parent and w.__parent.__type == "ScrollFrame" then
+                -- Contenu d'une zone qui défile : seule la partie visible compte
+                -- (le jeu coupe le reste) / scrolled content: only the visible part
+                local sf = w.__parent
+                while sf and sf.__type ~= "ScrollFrame" do sf = sf.__parent end
+                if sf and w.__type ~= "EditBox" then
+                    local vr = rect(sf.__parent)
+                    if r.t + r.h > vr.t + vr.h or r.t < vr.t then r = nil end
+                end
+                if r and w.__type == "EditBox" and w.__parent and w.__parent.__type == "ScrollFrame" then
                     local hr = rect(w.__parent.__parent)
                     r = { l = hr.l + 6, t = hr.t + 6, w = hr.w - 12, h = hr.h - 12 }
                 end
@@ -969,7 +1068,7 @@ if os.getenv("SDF_LAYOUT") then
                 if kind == "Button" and w.__templates:find("UIPanelCloseButton") then kind = "Close" end
                 if w.__type == "FontString" and w.__parent and w.__parent.spellKey then kind = "KeyText" end
                 if kind == "IconButton" and w.glow and w.glow.__shown then kind = "IconGlow" end
-                out:write(string.format("%s\t%d\t%d\t%d\t%d\t%s\n", kind, r.l, r.t, r.w, r.h, txt))
+                if r then out:write(string.format("%s\t%d\t%d\t%d\t%d\t%s\n", kind, r.l, r.t, r.w, r.h, txt)) end
             end
         end
         out:close()

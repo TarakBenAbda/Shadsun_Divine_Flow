@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## 0.4.0 – décembre 2026
+- Nouveau : guide complet dans l'onglet « Situations ». Pour chaque situation : quand la choisir, l'idée, le déroulé sort par sort avec pourquoi il est à cette place, ce qu'il faut surveiller soi-même, les erreurs fréquentes et le rythme à retenir pour jouer sans l'add-on. Plus une partie commune : sceaux et Jugement dans Forever, Courroux descellé et les échos, bénédictions, auras et Épuration, lecture de l'écran.
+  - Vraies icônes des sorts ; au survol, l'info-bulle du jeu (texte exact, langue du client).
+  - Sections qui s'ouvrent et se ferment d'un clic ; zone qui défile à la molette, avec un repère de position.
+  - Sorts absents de ton grimoire grisés et signalés automatiquement (talent, niveau, ou autre spécialisation en double spécialisation).
+- Nouveau : ligne « À surveiller » sous les boutons quand le jeu cache le nombre d'échos en combat : « à 3 [icône] Écho d'autorité, passe en [icône] Sceau de piété (touche) », et bouton du Sceau de piété encadré en orange. Affichée seulement avec le talent Courroux descellé.
+- Après un passage en Sceau de piété : l'add-on attend la durée d'un coup de ton arme (« un coup sous Piété, puis remets l'Autorité », bouton Autorité en orange) avant de conseiller le Sceau d'autorité.
+- Retiré : l'Aura de sainteté (supprimée du jeu dans Forever) ; l'Aura de dévotion la remplace dans la barre utilitaire de Vindicte.
+- Nouveau : Colère divine conseillée en « Plusieurs ennemis » contre des morts-vivants ou des démons (le bouton était sur la barre mais jamais conseillé).
+
 ## 0.3.12 – décembre 2026
 - Corrigé : « passe en Sceau de piété » conseillé avant 3 charges. Quand le jeu refuse de lister tes buffs en combat, la 0.3.10 prenait la première aura apparue sous Autorité pour l'écho ; un débuff ou un effet d'arme faussait le compte. Cette estimation est retirée : sans compte sûr, aucun échange n'est conseillé et le rappel « à 3, passe en Piété » s'affiche.
 - Nouveau : Épuration signalée (bouton en rouge dans la barre utilitaire et message en tête) quand un débuff que tu peux retirer est sur toi (poison, maladie, magie). L'add-on utilise le filtre du jeu qui ne garde que les débuffs retirables par toi, avec trois méthodes de lecture si le jeu en refuse une en combat.

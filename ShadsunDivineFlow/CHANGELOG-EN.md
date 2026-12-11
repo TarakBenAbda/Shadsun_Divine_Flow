@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 – December 2026
+- New: full guide in the "Situations" tab. For each situation: when to pick it, the idea, each spell step by step and why it sits there, what to watch yourself, common mistakes and the rhythm to learn to play without the add-on. Plus a common part: seals and Judgement in Forever, Unsealed Wrath and echoes, blessings, auras and Cleanse, reading your screen.
+  - Real spell icons; on hover, the game tooltip (exact text, client language).
+  - Sections open and close with a click; area scrolled with the mouse wheel, with a position marker.
+  - Spells not in your spellbook greyed out and flagged automatically (talent, level, or other spec with dual spec).
+- New: "Watch" line under the buttons when the game hides the echo count in combat: "at 3 [icon] Echo of Command, switch to [icon] Seal of Righteousness (key)", and the Seal of Righteousness button outlined in orange. Shown only with the Unsealed Wrath talent.
+- After switching to Seal of Righteousness: the add-on waits one swing of your weapon ("one hit under Righteousness, then reapply Command", Command button in orange) before suggesting Seal of Command.
+- Removed: Sanctity Aura (removed from the game in Forever); Devotion Aura replaces it on the Retribution utility bar.
+- New: Holy Wrath suggested in "Several enemies" against undead or demons (the button was on the bar but never suggested).
+
 ## 0.3.12 – December 2026
 - Fixed: "switch to Seal of Righteousness" suggested before 3 stacks. When the client refuses to list your buffs in combat, 0.3.10 took the first aura appearing under Command for the echo; a debuff or weapon proc skewed the count. That estimate is removed: without a reliable count no swap is suggested and the "at 3, switch to Righteousness" reminder is shown.
 - New: Cleanse flagged (red button on the utility bar and first message) when a debuff you can remove is on you (poison, disease, magic). Uses the game's filter that keeps only debuffs you can dispel, with three read methods in case one is refused in combat.

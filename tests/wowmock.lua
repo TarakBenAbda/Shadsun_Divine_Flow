@@ -50,10 +50,10 @@ local STATUSBAR = addAll({}, { "SetOrientation", "SetMinMaxValues", "GetMinMaxVa
     "SetStatusBarTexture", "GetStatusBarTexture", "SetStatusBarColor" })
 local SCROLL = addAll({}, { "SetScrollChild", "GetVerticalScroll", "SetVerticalScroll", "GetVerticalScrollRange", "UpdateScrollChildRect" })
 local FONTSTRING = addAll({}, { "SetText", "GetText", "SetJustifyH", "SetJustifyV", "SetWordWrap", "SetSpacing", "SetFont",
-    "SetTextColor", "SetFontObject", "GetStringWidth", "SetDrawLayer" })
-local TEXTURE = addAll({}, { "SetTexture", "SetColorTexture", "SetTexCoord", "SetVertexColor", "GetVertexColor", "SetBlendMode", "SetDrawLayer", "SetRotation" })
+    "SetTextColor", "SetFontObject", "GetStringWidth", "GetStringHeight", "SetDrawLayer" })
+local TEXTURE = addAll({}, { "SetTexture", "SetColorTexture", "SetTexCoord", "SetVertexColor", "GetVertexColor", "SetBlendMode", "SetDrawLayer", "SetRotation", "SetDesaturated" })
 local TOOLTIP = addAll({}, { "SetOwner", "AddLine", "AddDoubleLine", "ClearLines", "SetText", "NumLines", "SetItemByID",
-    "SetHyperlink", "GetItem", "IsOwned", "GetPrimaryTooltipData", "GetPrimaryTooltipInfo", "RefreshData", "SetMinimumWidth" })
+    "SetHyperlink", "SetSpellByID", "GetItem", "IsOwned", "GetPrimaryTooltipData", "GetPrimaryTooltipInfo", "RefreshData", "SetMinimumWidth" })
 
 local eventFrames = {}
 M.allFrames = {}
@@ -242,6 +242,16 @@ function Widget:SetTextColor() end
 function Widget:SetFontObject() end
 function Widget:SetFont(f, size, flags) self.__fontSize, self.__fontFlags = size, flags end
 function Widget:GetStringWidth() return 50 end
+-- Hauteur approchée d'un texte à la ligne : 6 px par caractère, 14 px par ligne
+-- Approximate wrapped height: 6 px per character, 14 px per line
+function Widget:GetStringHeight()
+    local t, w = tostring(self.__text or ""), math.max(self.__w or 0, 60)
+    local lines = 0
+    for part in (t .. "\n"):gmatch("(.-)\n") do lines = lines + math.max(1, math.ceil(#part * 6 / w)) end
+    return lines * 14
+end
+function Widget:SetDesaturated(v) self.__desat = v and true or false end
+function Widget:SetSpellByID(id) self.__spell = id; self.lines = { "spell:" .. tostring(id) } end
 function Widget:GetTextWidth() return 50 end
 function Widget:SetDrawLayer() end
 -- Bouton / button

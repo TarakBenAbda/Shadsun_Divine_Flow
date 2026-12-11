@@ -43,6 +43,7 @@ local BORDER_IDLE = { W.BORDER[1], W.BORDER[2], W.BORDER[3] }
 local GREEN = { 0.30, 1.00, 0.30 }
 local BLUE = { 0.35, 0.65, 1.00 }
 local RED = { 1.00, 0.25, 0.25 }
+local ORANGE = { 1.00, 0.60, 0.15 }
 
 -- -----------------------------------------------------------------------------
 -- Gestionnaire sécurisé : affichage d'une page (exécuté par le jeu, aussi en
@@ -821,7 +822,7 @@ end
 -- Effet actif du sort sur toi (sceau, bénédiction, aura, bouclier…) : aura trouvée.
 -- Active effect of the spell on you: the matching aura, if any.
 local TIMED = { command = 1, righteousness = 1, crusader = 1, wisdom = 1, light = 1, justiceSeal = 1, fury = 1,
-    holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1, sanctity = 1,
+    holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1,
     concentration = 1, bubble = 1, divProt = 1, bulwark = 1 }
 local function activeAura(key, buffs)
     if not TIMED[key] or not buffs then return nil end
@@ -858,6 +859,25 @@ local function updateTimers(b, key, st)
     end
 end
 B.UpdateTimers = updateTimers
+
+-- Texte d'une alerte, avec icônes de sorts et touche du bouton surveillé
+-- Alert text, with spell icons and the watched button's key
+function B.AlertText(a)
+    if not a.icons then return TR(a[1]) end
+    local parts = {}
+    for i, key in ipairs(a.icons) do
+        local txt = "|T" .. tostring(S.Icon(key)) .. ":14:14|t"
+        if i == #a.icons then txt = txt .. " " .. S.Name(key) end
+        parts[#parts + 1] = txt
+    end
+    local msg = TR(a[1], unpack(parts))
+    local keyLabel
+    for _, b in ipairs(B.slots or {}) do
+        if b.spellKey == a.watch and b.keyText then keyLabel = b.keyText:GetText() end
+    end
+    if keyLabel and keyLabel ~= "" then msg = msg .. " (" .. keyLabel .. ")" end
+    return msg
+end
 
 -- Échos sur le bouton Piété / echoes on the Righteousness button
 local function updateEcho(b, key, st)
@@ -903,6 +923,11 @@ function B.Update()
     local now, nxt, alerts = E.Evaluate(sit, st)
     B.last = { now = now, next = nxt, alerts = alerts, st = st }
     local pulse = 0.55 + 0.45 * math.abs(math.sin(st.now * 4))
+    -- Étape « à surveiller » : bouton concerné encadré en orange
+    -- Watch step: the related button gets an orange outline
+    local watch
+    for _, a in ipairs(alerts) do if a.watch then watch = a; break end end
+    B.watch = watch
     for _, b in ipairs(B.slots) do
         local k = b.spellKey
         if k and b:IsShown() then
@@ -920,6 +945,9 @@ function B.Update()
             elseif nxt and nxt[1] == k and ns.db.showNext then
                 b.glow:Hide()
                 setBorder(b, BLUE)
+            elseif watch and watch.watch == k then
+                b.glow:Hide()
+                setBorder(b, ORANGE, pulse)
             else
                 b.glow:Hide()
                 setBorder(b, BORDER_IDLE)
@@ -949,8 +977,10 @@ function B.Update()
     else
         bar.nextText:SetText("")
     end
-    local info = alerts[1]
-    bar.infoText:SetText(info and U.Color("ffffa040", TR(info[1])) or "")
+    -- Ligne d'information : l'étape à surveiller en priorité, sinon la 1re alerte
+    -- Info line: the watch step first, else the first alert
+    local info = watch or alerts[1]
+    bar.infoText:SetText(info and U.Color("ffffa040", B.AlertText(info)) or "")
     for _, a in ipairs(alerts) do
         if a.big then B.ShowBig(a[1], a.key) end
     end

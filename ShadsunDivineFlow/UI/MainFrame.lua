@@ -242,15 +242,188 @@ local function sitOptions()
     return o
 end
 
-function UI.PriorityText(s)
-    local lines, n = {}, 0
-    for _, r in ipairs(s.rules) do
-        n = n + 1
-        local name = S.Name(r[1])
-        if not S.Known(r[1]) then name = U.Color(U.colors.dim, name .. " (" .. TR("non appris") .. ")") end
-        lines[#lines + 1] = n .. ". " .. name .. " — " .. TR(r[3])
+-- Guide : identifiant de sort pour l'info-bulle du jeu (rang appris, sinon
+-- identifiant du catalogue) / spell ID for the game tooltip
+local function spellIdOf(key)
+    local name = S.Name(key)
+    local best
+    for id, n in pairs(S.bookIds or {}) do
+        if n == name and (not best or id > best) then best = id end
     end
-    return table.concat(lines, "\n")
+    local e = S.CATALOG[key]
+    return best or (e and e.id)
+end
+
+-- Réserve de widgets du guide (réutilisés à chaque mise en page)
+-- Guide widget pools (reused on each layout)
+local pool = { text = {}, icon = {}, head = {} }
+local used = { text = 0, icon = 0, head = 0 }
+UI.guidePool, UI.guideUsed = pool, used
+
+local function takeText(parent)
+    used.text = used.text + 1
+    local fs = pool.text[used.text]
+    if not fs then
+        fs = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        fs:SetJustifyH("LEFT")
+        fs:SetJustifyV("TOP")
+        fs:SetWordWrap(true)
+        fs:SetSpacing(2)
+        pool.text[used.text] = fs
+    end
+    fs:ClearAllPoints()
+    fs:Show()
+    return fs
+end
+
+local function takeIcon(parent)
+    used.icon = used.icon + 1
+    local b = pool.icon[used.icon]
+    if not b then
+        b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+        b:SetSize(26, 26)
+        b:SetBackdrop(W.PANEL_BACKDROP)
+        b:SetBackdropColor(0, 0, 0, 0.7)
+        b:SetBackdropBorderColor(W.BORDER[1], W.BORDER[2], W.BORDER[3], 1)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", 2, -2)
+        t:SetPoint("BOTTOMRIGHT", -2, 2)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.tex = t
+        -- Info-bulle du jeu (texte exact du sort, langue du client)
+        -- Game tooltip (exact spell text, client language)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local ok = self.spellId and pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellId)
+            if not ok then
+                GameTooltip:SetText(S.Name(self.key), 1, 0.82, 0)
+            end
+            if not S.Known(self.key) then GameTooltip:AddLine(TR(ns.Guide.NOT_KNOWN), 1, 0.5, 0.3, true) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        pool.icon[used.icon] = b
+    end
+    b:ClearAllPoints()
+    b:Show()
+    return b
+end
+
+local function takeHead(parent)
+    used.head = used.head + 1
+    local h = pool.head[used.head]
+    if not h then
+        h = W.FlatButton(parent, 100, 22, "GameFontNormal")
+        h:SetScript("OnClick", function(self)
+            UI.guideOpen[self.sid] = not UI.guideOpen[self.sid]
+            UI.LayoutGuide()
+        end)
+        pool.head[used.head] = h
+    end
+    h:ClearAllPoints()
+    h:Show()
+    return h
+end
+
+-- Sections ouvertes par défaut / sections open by default
+UI.guideOpen = { when = true, idea = true, steps = true, watch = true }
+
+-- Contenu affiché pour une situation : sections communes + sections propres
+-- Content shown for a situation: own sections, then common ones
+function UI.GuideBlocks(s)
+    local G = ns.Guide
+    local d = G.SIT[s.id] or {}
+    local blocks = {}
+    for _, sec in ipairs(G.SECTIONS) do
+        local id, title = sec[1], sec[2]
+        if id == "steps" and d.steps then
+            local items = {}
+            for _, st in ipairs(d.steps) do items[#items + 1] = { "spell", st[1], st[2] } end
+            blocks[#blocks + 1] = { id = s.id .. ":" .. id, open = id, title = title, items = items }
+        elseif d[id] then
+            blocks[#blocks + 1] = { id = s.id .. ":" .. id, open = id, title = title, items = { { "p", d[id] } } }
+        end
+    end
+    for _, c in ipairs(G.COMMON) do
+        blocks[#blocks + 1] = { id = c.id, open = c.id, title = c.title, items = c.items }
+    end
+    return blocks
+end
+
+-- Mise en page du guide dans la zone qui défile / guide layout in the scroll area
+function UI.LayoutGuide()
+    local gw = UI.guide
+    if not gw then return end
+    local s = SIT.Get(UI.sitShown) or SIT.LIST[1]
+    local content, width = gw.content, gw.width
+    used.text, used.icon, used.head = 0, 0, 0
+    local y = 0
+    -- Boutons de la barre : icônes avec info-bulle / bar buttons: icons with tooltip
+    local lbl = takeText(content)
+    lbl:SetFontObject("GameFontNormal")
+    lbl:SetWidth(width)
+    lbl:SetText(TR("Boutons de la barre (survole une icône pour lire le sort)"))
+    lbl:SetPoint("TOPLEFT", 0, -y)
+    y = y + 20
+    for i, k in ipairs(s.slots) do
+        local ic = takeIcon(content)
+        ic.key, ic.spellId = k, spellIdOf(k)
+        ic.tex:SetTexture(S.Icon(k))
+        ic.tex:SetDesaturated(not S.Known(k))
+        ic:SetPoint("TOPLEFT", (i - 1) * 32, -y)
+    end
+    y = y + 36
+    local desc = takeText(content)
+    desc:SetFontObject("GameFontHighlight")
+    desc:SetWidth(width)
+    desc:SetText(TR(s.desc))
+    desc:SetPoint("TOPLEFT", 0, -y)
+    y = y + (desc:GetStringHeight() or 14) + 12
+    for _, blk in ipairs(UI.GuideBlocks(s)) do
+        local open = UI.guideOpen[blk.open]
+        local h = takeHead(content)
+        h.sid = blk.open
+        h:SetWidth(width)
+        h:SetText((open and "▼  " or "▶  ") .. TR(blk.title))
+        h:SetPoint("TOPLEFT", 0, -y)
+        y = y + 28
+        if open then
+            for _, it in ipairs(blk.items) do
+                if it[1] == "p" then
+                    local fs = takeText(content)
+                    fs:SetFontObject("GameFontHighlight")
+                    fs:SetWidth(width - 8)
+                    fs:SetText(TR(it[2]))
+                    fs:SetPoint("TOPLEFT", 8, -y)
+                    y = y + (fs:GetStringHeight() or 14) + 10
+                else
+                    local key = it[2]
+                    local ic = takeIcon(content)
+                    ic.key, ic.spellId = key, spellIdOf(key)
+                    ic.tex:SetTexture(S.Icon(key))
+                    ic.tex:SetDesaturated(not S.Known(key))
+                    ic:SetPoint("TOPLEFT", 8, -y)
+                    local fs = takeText(content)
+                    fs:SetFontObject("GameFontHighlight")
+                    fs:SetWidth(width - 48)
+                    local name = S.Known(key) and U.Color("ffffd100", S.Name(key))
+                        or (U.Color(U.colors.dim, S.Name(key)) .. "  " .. U.Color("ffff8050", TR(ns.Guide.NOT_KNOWN)))
+                    fs:SetText(name .. "\n" .. TR(it[3]))
+                    fs:SetPoint("TOPLEFT", 42, -y)
+                    y = y + math.max(28, (fs:GetStringHeight() or 14)) + 10
+                end
+            end
+            y = y + 4
+        end
+    end
+    for i = used.text + 1, #pool.text do pool.text[i]:Hide() end
+    for i = used.icon + 1, #pool.icon do pool.icon[i]:Hide() end
+    for i = used.head + 1, #pool.head do pool.head[i]:Hide() end
+    content:SetHeight(math.max(y, 10))
+    gw.total = y
+    local maxV = math.max(0, y - gw.scroll:GetHeight())
+    if gw.scroll:GetVerticalScroll() > maxV then gw.scroll:SetVerticalScroll(maxV) end
+    gw.maxV = maxV
 end
 
 local function buildSituations(page)
@@ -258,8 +431,9 @@ local function buildSituations(page)
     UI.sitShown = UI.sitShown or 1
     local sel = W.Select(page, 320, "Situation : ", sitOptions, function() return UI.sitShown end, function(v)
         UI.sitShown = v
+        if UI.guide then UI.guide.scroll:SetVerticalScroll(0) end
         UI.Refresh()
-    end, "Choisis une situation pour relire sa liste de priorités.")
+    end, "Choisis une situation pour lire son guide.")
     sel:SetPoint("TOPLEFT", 16, -76)
     local show = W.Button(page, "Afficher sur la barre", 170, 22, function()
         local s = SIT.Get(UI.sitShown)
@@ -275,31 +449,49 @@ local function buildSituations(page)
         UI.Refresh()
     end, "Passe la barre sur cette situation (hors combat).")
     show:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -76)
-    local desc = W.Text(page, "GameFontHighlight", nil, "LEFT", inner)
-    desc:SetPoint("TOPLEFT", 16, -108)
-    desc:SetWordWrap(true)
-    local s1 = W.Section(page, "Boutons", inner)
-    s1:SetPoint("TOPLEFT", 16, -164)
-    local slots = W.Text(page, "GameFontHighlightSmall", nil, "LEFT", inner)
-    slots:SetPoint("TOPLEFT", 16, -182)
-    slots:SetWordWrap(true)
-    local s2 = W.Section(page, "Priorités (de haut en bas)", inner)
-    s2:SetPoint("TOPLEFT", 16, -218)
-    local prio = W.Text(page, "GameFontHighlightSmall", nil, "LEFT", inner)
-    prio:SetPoint("TOPLEFT", 16, -236)
-    prio:SetWordWrap(true)
-    prio:SetSpacing(3)
-    UI.sitWidgets = { sel = sel, desc = desc, slots = slots, prio = prio, show = show }
+    -- Zone du guide qui défile à la molette / guide area scrolled with the wheel
+    local holder = W.Panel(page, inner, HEIGHT - 150)
+    holder:SetPoint("TOPLEFT", 16, -106)
+    local scroll = CreateFrame("ScrollFrame", nil, holder)
+    scroll:SetPoint("TOPLEFT", 10, -8)
+    scroll:SetPoint("BOTTOMRIGHT", -16, 8)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(inner - 36, 10)
+    scroll:SetScrollChild(content)
+    scroll:EnableMouseWheel(true)
+    -- Repère de défilement à droite / scroll marker on the right
+    local track = holder:CreateTexture(nil, "ARTWORK")
+    track:SetWidth(4)
+    track:SetPoint("TOPRIGHT", -6, -8)
+    track:SetPoint("BOTTOMRIGHT", -6, 8)
+    track:SetColorTexture(0, 0, 0, 0.5)
+    local thumb = holder:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(4)
+    thumb:SetColorTexture(W.GOLD[1], W.GOLD[2], W.GOLD[3], 0.8)
+    local function updateThumb()
+        local gw = UI.guide
+        local viewH = HEIGHT - 166
+        local total = math.max(gw.total or viewH, viewH)
+        local h = math.max(20, viewH * viewH / total)
+        local frac = (gw.maxV and gw.maxV > 0) and (scroll:GetVerticalScroll() / gw.maxV) or 0
+        thumb:SetHeight(h)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", holder, "TOPRIGHT", -6, -8 - frac * (viewH - h))
+        thumb:SetShown((gw.maxV or 0) > 0)
+    end
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxV = UI.guide.maxV or 0
+        self:SetVerticalScroll(math.min(math.max(self:GetVerticalScroll() - delta * 48, 0), maxV))
+        updateThumb()
+    end)
+    local hint = W.Text(page, "GameFontDisableSmall", "Molette : faire défiler · clic sur un titre : ouvrir ou fermer", "LEFT", inner)
+    hint:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 2, -4)
+    UI.guide = { scroll = scroll, content = content, width = inner - 40, holder = holder, updateThumb = updateThumb }
+    UI.sitWidgets = { sel = sel, show = show, guide = UI.guide }
     onRefresh(function()
-        local s = SIT.Get(UI.sitShown) or SIT.LIST[1]
         sel:Refresh()
-        desc:SetText(TR(s.desc))
-        local names = {}
-        for _, k in ipairs(s.slots) do
-            names[#names + 1] = S.Known(k) and S.Name(k) or U.Color(U.colors.dim, S.Name(k))
-        end
-        slots:SetText(table.concat(names, " · "))
-        prio:SetText(UI.PriorityText(s))
+        UI.LayoutGuide()
+        updateThumb()
     end)
 end
 
