@@ -159,24 +159,26 @@ end
 function S.Auras(unit, filter)
     local out = {}
     for i = 1, 40 do
-        local name, icon, count, source, spellId
+        local name, icon, count, source, spellId, duration, expires
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local ok, a = try(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
             if ok and type(a) == "table" then
                 name, icon, count, source, spellId = a.name, a.icon, a.applications, a.sourceUnit, a.spellId
+                duration, expires = a.duration, a.expirationTime
             elseif ok then
                 break
             end
         end
         if not name and UnitAura then
-            local ok, n, ic, c, _, _, _, src, _, _, sid = try(UnitAura, unit, i, filter)
-            if ok and n then name, icon, count, source, spellId = n, ic, c, src, sid end
+            local ok, n, ic, c, _, dur, exp, src, _, _, sid = try(UnitAura, unit, i, filter)
+            if ok and n then name, icon, count, source, spellId, duration, expires = n, ic, c, src, sid, dur, exp end
         end
         if name == nil then break end
         -- Champs secrets (auras de la cible en combat) : ignorés / secret fields are ignored
         name, icon, count, spellId = U.Plain(name), U.Plain(icon), U.Plain(count), U.Plain(spellId)
         if type(name) == "string" then
-            out[#out + 1] = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(source), spellId = spellId }
+            out[#out + 1] = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(source),
+                              spellId = spellId, duration = tonumber(U.Plain(duration)) or 0, expires = tonumber(U.Plain(expires)) or 0 }
         end
     end
     return out

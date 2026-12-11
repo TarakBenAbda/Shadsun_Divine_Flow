@@ -157,7 +157,7 @@ local function installGlobals()
         local list = auras[n] and auras[n][filter or "HELPFUL"] or {}
         local a = list[i]
         if not a then return nil end
-        return a[1], a.icon or NAME_ICON[a[1]] or 134400, a.count or 0, nil, 0, 0, a.src or "player", false, false, a.id
+        return a[1], a.icon or NAME_ICON[a[1]] or 134400, a.count or 0, nil, a.dur or 0, a.exp or 0, a.src or "player", false, false, a.id
     end
     _G.UIParent = M.CreateFrame("Frame", "UIParent")
     rawset(UIParent, "__right", 1280); rawset(UIParent, "__top", 720)
@@ -366,6 +366,21 @@ tipTxt = table.concat(tipTxt, " | ")
 check("Info-bulle utilitaire : rôle de la bénédiction et règle « une seule à la fois »",
     tipTxt:find("rois", 1, true) and tipTxt:find("Une seule", 1, true), tipTxt)
 check("Guidage : grande icône du sort conseillé affichée", bar.nowIcon:IsShown())
+-- Minuteurs / timers
+bar:SetAttribute("page", 2)
+clearBuffs(); buff("Sceau d’autorité", { dur = 1800, exp = M.time + 780 })
+cds = { ["Jugement"] = { M.time - 2, 10 } }
+tick(ns)
+local sc = slotOf(ns, "command")
+local jb = slotOf(ns, "judgement")
+check("Minuteur : durée restante du sceau actif (13m) et jauge dorée", sc.timer.__text == "13m" and sc.gauge:IsShown(), sc.timer.__text)
+check("Minuteur : recharge restante du Jugement au centre (7.8)", jb.cdText.__text == "7.8", jb.cdText.__text)
+ns.db.timers = false
+tick(ns)
+check("Minuteurs désactivables dans les réglages", sc.timer.__text == "" and jb.cdText.__text == "")
+ns.db.timers = true
+cds = {}
+bar:SetAttribute("page", 3)
 check("Recharges effacées sans Cooldown:Clear() (absent du client)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 

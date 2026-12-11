@@ -22,6 +22,7 @@ local DEFAULTS = {
     locked = false,         -- barre verrouillée (pas de déplacement)
     utility = true,         -- barre utilitaire
     showNext = true,        -- ligne « Ensuite »
+    timers = true,          -- minuteurs sur les boutons (recharge, durée des effets)
     bigAlerts = true,       -- alertes au centre de l'écran
     sound = true,           -- son des alertes importantes
     opener = "elite",       -- sceau à debuff en ouverture : elite | always | never

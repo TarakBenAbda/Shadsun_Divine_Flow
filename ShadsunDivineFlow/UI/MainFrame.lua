@@ -16,7 +16,7 @@ local SIT = ns.Situations
 local UI = {}
 ns.UI = UI
 
-local WIDTH, HEIGHT = 660, 540
+local WIDTH, HEIGHT = 660, 566
 UI.WIDTH, UI.HEIGHT = WIDTH, HEIGHT
 local frame
 local pages = {}
@@ -149,63 +149,64 @@ local function buildGeneral(page)
     end, "Clic gauche : réglages · clic droit : afficher / masquer la barre.")
     mm:SetPoint("TOPLEFT", col2, -146)
     onRefresh(function() mm:Refresh() end)
+    check(page, "Minuteurs sur les boutons", "timers", 16, -198, "Recharge restante au centre, durée restante du sceau, de la bénédiction ou de l'aura en bas, avec une jauge dorée.")
     local reset = W.Button(page, "Replacer la barre", 160, 22, function()
         if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille d'origine.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
     end, "Remet la barre à sa place et à sa taille d'origine.")
     reset:SetPoint("TOPLEFT", col2 + 2, -172)
 
     local s2 = W.Section(page, "Guidage", inner)
-    s2:SetPoint("TOPLEFT", 16, -210)
+    s2:SetPoint("TOPLEFT", 16, -236)
     local spec = W.Select(page, half, "Spécialisation : ", UI.SPEC_OPTIONS, function() return ns.db.spec end, function(v)
         ns.db.spec = v
         if not ns.Bar.Apply() then setStatus(TR("La barre changera à la fin du combat."), U.colors.gold) end
     end, "Automatique : la spécialisation où tu as le plus de points de talent (Protection ou Vindicte).")
-    spec:SetPoint("TOPLEFT", 16, -230)
+    spec:SetPoint("TOPLEFT", 16, -256)
     local opener = W.Select(page, half, "Ouverture : ", UI.OPENER_OPTIONS, function() return ns.db.opener end, function(v)
         ns.db.opener = v
     end, "Premier Jugement sous Sceau du Croisé (Vindicte) ou de sagesse (Protection) pour poser le debuff, puis sceau principal.")
-    opener:SetPoint("TOPLEFT", col2, -230)
+    opener:SetPoint("TOPLEFT", col2, -256)
     local consec = W.Select(page, half, "Consécration : ", UI.CONSEC_OPTIONS, function() return ns.db.consecMana end, function(v)
         ns.db.consecMana = v
     end, "En dessous de ce mana, la Consécration n'est plus conseillée : c'est elle qu'on coupe en premier.")
-    consec:SetPoint("TOPLEFT", 16, -260)
+    consec:SetPoint("TOPLEFT", 16, -286)
     local emerg = W.Select(page, half, "Urgence sous : ", UI.EMERG_OPTIONS, function() return ns.db.emergencyHP end, function(v)
         ns.db.emergencyHP = v
     end, "Seuil de vie des alertes et de la barre Urgence (Protection).")
-    emerg:SetPoint("TOPLEFT", col2, -260)
+    emerg:SetPoint("TOPLEFT", col2, -286)
     onRefresh(function() spec:Refresh(); opener:Refresh(); consec:Refresh(); emerg:Refresh() end)
 
     local s4 = W.Section(page, "Apparence", inner)
-    s4:SetPoint("TOPLEFT", 16, -298)
+    s4:SetPoint("TOPLEFT", 16, -324)
     local bgA = W.Slider(page, half, "Fond de la barre : ", 0, 100, 5, function() return ns.db.bgAlpha end, function(v)
         ns.db.bgAlpha = v
         ns.Bar.ApplyAlpha()
     end, "0 % : fond invisible, seuls les boutons restent.")
-    bgA:SetPoint("TOPLEFT", 16, -318)
+    bgA:SetPoint("TOPLEFT", 16, -344)
     UI.bgSlider = bgA
     local barA = W.Slider(page, half, "Barre entière : ", 20, 100, 5, function() return ns.db.barAlpha end, function(v)
         ns.db.barAlpha = v
         ns.Bar.ApplyAlpha()
     end, "Transparence de toute la barre, boutons compris.")
-    barA:SetPoint("TOPLEFT", col2, -318)
+    barA:SetPoint("TOPLEFT", col2, -344)
     UI.barSlider = barA
     onRefresh(function() bgA:Refresh(); barA:Refresh() end)
 
     local s3 = W.Section(page, "Langue", inner)
-    s3:SetPoint("TOPLEFT", 16, -366)
+    s3:SetPoint("TOPLEFT", 16, -392)
     local lang = W.Select(page, half, "Langue : ", UI.LANG_OPTIONS, function() return ns.db.lang end, function(v)
         ns.db.lang = v
         setStatus(TR("Cliquez sur « Appliquer (recharger) » pour changer la langue."), U.colors.gold)
     end, "Automatique : français sur un client français, anglais sinon.")
-    lang:SetPoint("TOPLEFT", 16, -386)
+    lang:SetPoint("TOPLEFT", 16, -412)
     local apply = W.Button(page, "Appliquer (recharger)", 180, 22, function() ReloadUI() end, "Recharge l'interface pour appliquer la langue.")
-    apply:SetPoint("TOPLEFT", col2 + 2, -386)
+    apply:SetPoint("TOPLEFT", col2 + 2, -412)
     onRefresh(function() lang:Refresh() end)
 
     local help = W.Text(page, "GameFontHighlightSmall",
         "La barre s'ajoute à tes barres d'action sans les remplacer. Le bouton vert est le sort conseillé, le bleu le suivant. Hors combat, la liste choisit la situation ; en combat, utilise « < » et « > » (ou leurs touches). Tire le coin en bas à droite pour redimensionner la barre. L'add-on conseille, c'est toi qui lances les sorts.",
         "LEFT", inner)
-    help:SetPoint("TOPLEFT", 16, -426)
+    help:SetPoint("TOPLEFT", 16, -452)
     help:SetWordWrap(true)
 end
 

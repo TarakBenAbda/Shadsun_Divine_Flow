@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.3.3 – décembre 2026
+- Minuteurs sur les boutons : recharge restante au centre (dixièmes sous 10 s), durée restante de l'effet actif en bas (sceau, bénédiction, aura, Fureur vertueuse, Bouclier sacré, Rempart de templier…) avec une jauge dorée qui se vide.
+- Réglage « Minuteurs sur les boutons » (Réglages > Général), activé par défaut ; minuteurs masqués sur les boutons trop petits.
+
 ## 0.3.2 – décembre 2026
 - Bouton Fermer en haut à droite de la barre (pour la rouvrir : /sdf ou le bouton de la minicarte).
 - Bandeau du haut réservé au déplacement (titre « Divine Flow ») ; le bouton Réglages y est déplacé.

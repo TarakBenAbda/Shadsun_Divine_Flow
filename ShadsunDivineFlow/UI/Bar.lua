@@ -164,6 +164,23 @@ local function makeButton(name, parent, size, isUtil)
     key:SetPoint("TOPRIGHT", -3, -3)
     key:SetJustifyH("RIGHT")
     b.keyText = key
+    -- Minuteurs : recharge au centre, durée restante de l'effet actif en bas
+    -- avec une jauge dorée. / Timers: cooldown in the centre, remaining effect
+    -- duration at the bottom with a gold gauge.
+    local cdText = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    cdText:SetPoint("CENTER", 0, 0)
+    cdText:SetTextColor(1, 1, 1)
+    b.cdText = cdText
+    local timer = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    timer:SetPoint("BOTTOM", 0, 5)
+    timer:SetTextColor(1, 0.85, 0.35)
+    b.timer = timer
+    local gauge = b:CreateTexture(nil, "OVERLAY")
+    gauge:SetHeight(3)
+    gauge:SetPoint("BOTTOMLEFT", 2, 2)
+    gauge:SetColorTexture(W.GOLD[1], W.GOLD[2], W.GOLD[3], 0.95)
+    gauge:Hide()
+    b.gauge = gauge
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints(icon)
     hl:SetColorTexture(1, 1, 1, 0.15)
@@ -722,6 +739,48 @@ local function updateCooldown(b, key)
     end
 end
 
+-- Texte d'une durée : « 1h », « 13m », « 45 », « 4.2 » / duration text
+function B.FormatTime(sec, precise)
+    if not sec or sec <= 0 then return "" end
+    if sec >= 3600 then return math.floor(sec / 3600 + 0.5) .. "h" end
+    if sec >= 60 then return math.floor(sec / 60 + 0.5) .. "m" end
+    if precise and sec < 10 then return string.format("%.1f", sec) end
+    return tostring(math.floor(sec + 0.5))
+end
+
+-- Effet actif du sort sur toi (sceau, bénédiction, aura, bouclier…) : aura trouvée.
+-- Active effect of the spell on you: the matching aura, if any.
+local TIMED = { command = 1, righteousness = 1, crusader = 1, wisdom = 1, light = 1, justiceSeal = 1, fury = 1,
+    holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1, sanctity = 1,
+    concentration = 1, bubble = 1, divProt = 1, bulwark = 1 }
+local function activeAura(key, buffs)
+    if not TIMED[key] or not buffs then return nil end
+    local ok, a = S.HasSpellAura(buffs, key, S.CATALOG[key] and S.CATALOG[key].blessing)
+    return ok and a or nil
+end
+
+local function updateTimers(b, key, st)
+    local show = ns.db.timers and (b:GetWidth() or 0) >= 20
+    -- Recharge restante (hors recharge globale) / remaining cooldown
+    local rem = S.Remaining(key, st.now)
+    if show and rem > 0 and rem < math.huge then b.cdText:SetText(B.FormatTime(rem, true)) else b.cdText:SetText("") end
+    -- Durée restante de l'effet actif / remaining duration of the active effect
+    local a = activeAura(key, st.buffs)
+    local left = a and a.expires and a.expires > 0 and (a.expires - st.now) or 0
+    if show and a and left > 0 then
+        b.timer:SetText(B.FormatTime(left))
+        local w = (b:GetWidth() or 0) - 4
+        local frac = (a.duration and a.duration > 0) and math.min(1, left / a.duration) or 1
+        b.gauge:SetWidth(math.max(1, w * frac))
+        b.gauge:Show()
+    else
+        b.timer:SetText("")
+        b.gauge:SetShown(show and a ~= nil)
+        if show and a then b.gauge:SetWidth(math.max(1, (b:GetWidth() or 0) - 4)) end
+    end
+end
+B.UpdateTimers = updateTimers
+
 local function tint(b, key, hostile)
     local usable, noMana = S.RawUsable(S.Name(key))
     local range = hostile and S.RawInRange(S.Name(key), "target")
@@ -745,6 +804,7 @@ function B.Update()
             local okCd, errCd = pcall(updateCooldown, b, k)
             if not okCd then ns.Diag.Error("recharge " .. k, errCd) end
             pcall(tint, b, k, st.t.hostile)
+            pcall(updateTimers, b, k, st)
             if now and now[1] == k then
                 b.glow:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
                 b.glow:SetAlpha(pulse)
@@ -794,6 +854,7 @@ function B.Update()
         local k = b.spellKey
         if k and b:IsShown() then
             pcall(updateCooldown, b, k)
+            pcall(updateTimers, b, k, st)
             b.missing = need[k] and true or false
             if b.missing then setBorder(b, RED, pulse) else setBorder(b, BORDER_IDLE) end
         end

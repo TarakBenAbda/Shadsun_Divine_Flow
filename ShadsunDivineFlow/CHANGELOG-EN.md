@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 – December 2026
+- Timers on buttons: remaining cooldown in the centre (tenths under 10 s), remaining duration of the active effect at the bottom (seal, blessing, aura, Righteous Fury, Holy Shield, Templar's Bulwark…) with a draining gold gauge.
+- "Timers on buttons" setting (Settings > General), on by default; timers hidden on buttons that are too small.
+
 ## 0.3.2 – December 2026
 - Close button at the top right of the bar (reopen with /sdf or the minimap button).
 - Top strip reserved for moving the bar ("Divine Flow" title); the Settings button moves there.
