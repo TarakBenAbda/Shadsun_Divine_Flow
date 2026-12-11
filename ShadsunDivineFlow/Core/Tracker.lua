@@ -30,6 +30,7 @@ T.prev = {}         -- instances vues au dernier relevé / instances seen last s
 T.debuff = {}       -- jotc / jow / stun → { at, dur }
 T.hidden = {}       -- dernières valeurs cachées constatées / last hidden values seen
 T.history = {}      -- derniers sorts suivis (diagnostic) / last tracked casts
+T.auraIds = {}      -- numéros des auras présentes sur toi (événements) / your aura instance IDs
 
 -- Durées par défaut (secondes), remplacées par celles apprises en jeu.
 -- Default durations (seconds), replaced by values learned in game.
@@ -413,6 +414,8 @@ function T.OnUnitAura(unitTarget, info)
     local removed = idsOf(field(info, "removedAuraInstanceIDs"))
     local added = idsOf(field(info, "addedAuras"))
     local updated = idsOf(field(info, "updatedAuraInstanceIDs"))
+    for _, id in ipairs(added) do T.auraIds[id] = true end
+    for _, id in ipairs(removed) do T.auraIds[id] = nil end
     local st = T.auraStats
     st.events = st.events + 1
     if InCombatLockdown and InCombatLockdown() then st.combat = st.combat + 1 end

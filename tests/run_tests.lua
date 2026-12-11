@@ -500,10 +500,13 @@ do
     tick(ns)
     st = ns.Bar.last.st
     local rbW = slotOf(ns, "righteousness")
-    local txtW = ns.Bar.frame.infoText.__text or ""
-    check("Combat, charges cachées : « À surveiller : à 3 [icône] Écho d'autorité, passe en [icône] Piété (touche) », bouton Piété en orange",
+    local txtW = ns.Bar.frame.nextText.__text or ""
+    check("Combat, charges cachées : 3e ligne « À 3 échos : appuie sur [icône] Sceau de piété », bouton Piété cliquable et vif, « Ensuite » en 4e ligne",
         st.echoKnown == false and st.echo == 0 and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
-        and txtW:find("Écho d'autorité", 1, true) and txtW:find("|T", 1, true) and txtW:find("Sceau de piété", 1, true)
+        and txtW:find("À 3 échos : appuie sur", 1, true) and txtW:find("|T", 1, true) and txtW:find("Sceau de piété", 1, true)
+        and ns.Bar.frame.infoText.__text:find("Ensuite", 1, true)
+        and ns.Bar.watchBtn:IsShown() and ns.Bar.watchBtn:GetAttribute("type") == "spell"
+        and ns.Bar.watchBtn:GetAttribute("spell") == "Sceau de piété" and ns.Bar.watchBtn.__alpha == 1
         and rbW.__border and rbW.__border[1] == 1 and rbW.__border[2] == 0.6, txtW)
     -- Passage en Piété : un coup d'arme (2,6 s) avant de remettre l'Autorité
     _G.UnitAttackSpeed = function() return 2.6 end
@@ -512,9 +515,9 @@ do
     cast(21084)
     M.time = M.time + 1
     tick(ns)
-    local relTxt = ns.Bar.frame.infoText.__text or ""
+    local relTxt = ns.Bar.frame.nextText.__text or ""
     check("Après Piété : pas de retour immédiat en Autorité, « À surveiller : un coup sous Piété » (Autorité encadrée)",
-        ns.Bar.last.st.releasing and nowKey(ns) ~= "command" and relTxt:find("un coup sous Piété", 1, true) ~= nil
+        ns.Bar.last.st.releasing and nowKey(ns) ~= "command" and relTxt:find("Un coup sous Piété, puis", 1, true) ~= nil and ns.Bar.watchBtn.__alpha < 1
         and ns.Bar.watch.watch == "command", relTxt)
     M.time = M.time + 2
     tick(ns)
@@ -636,11 +639,28 @@ do
         C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end
         C_UnitAuras.GetAuraDataBySpellName = function() return nil end
         tick(ns)
-        local txt04 = ns.Bar.frame.infoText.__text or ""
+        local txt04 = ns.Bar.frame.nextText.__text or ""
         check("Lecture refusée et « aucun écho » du jeu : nombre inconnu, ligne « À surveiller : à 3 Écho d'autorité » affichée",
             ns.Bar.last.st.echoKnown == false and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
-            and txt04:find("Écho d'autorité", 1, true) ~= nil, txt04)
+            and txt04:find("À 3 échos", 1, true) ~= nil, txt04)
         C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = refuse, refuse
+        -- Compte lu avant le combat (1 écho, instance connue) : périmé en combat → inconnu
+        ns.Tracker.echo = { inst = 950, count = 1, at = M.time, source = "read" }
+        tick(ns)
+        check("Combat : un nombre d'échos lu avant le combat n'est pas repris (périmé), ligne « À 3 échos » affichée",
+            ns.Bar.last.st.echoKnown == false and ns.Bar.watch ~= nil)
+        -- Débuff retirable en combat : lecture refusée, mais suivi par son numéro
+        -- (événements d'aura) et filtre « que tu peux retirer » demandé pour lui
+        C_UnitAuras.IsAuraFilteredOutByInstanceID = function(_, id, f) if f == "HARMFUL|RAID" then return id ~= 960 end return true end
+        M.FireEvent("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 960 } } })
+        ns.Bar.lastBig = {}
+        tick(ns)
+        check("Combat, lecture refusée : poison suivi par son numéro → Épuration signalée (bouton rouge, alerte au centre)",
+            ns.Bar.last.st.dispel == true and ns.Bar.utilNeed.cleanse == true and ns.Bar.alert:IsShown())
+        M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { 960 } })
+        tick(ns)
+        check("Combat : poison retiré → Épuration plus signalée", not ns.Bar.last.st.dispel)
+        C_UnitAuras.IsAuraFilteredOutByInstanceID = nil
         -- Une aura apparaît (écho ? débuff ? effet d'arme ?) : pas d'estimation
         M.time = M.time + 3
         M.FireEvent("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = { { auraInstanceID = 802 } } })
@@ -794,10 +814,16 @@ for _ = 1, 10 do f.scaleButtons.minus:Click() end
 check("Taille : minimum 70 %", f.__scale == 0.7)
 f.scaleButtons.reset:Click()
 check("Taille : « 100 % » rétablit la taille", f.__scale == 1)
-bar.scaleButtons.plus:Click()
-check("Taille de la barre : « + »", bar.__scale == 1.1 and ns.db.scale.bar == 1.1)
-bar.scaleButtons.reset:Click()
-check("Taille de la barre : « 100 % »", bar.__scale == 1)
+-- Déplacement : position par le coin haut-gauche ; redimensionnement resté actif arrêté
+bar.sizing = true
+bar:GetScript("OnDragStart")(bar)
+check("Déplacement : un redimensionnement resté actif est arrêté avant de déplacer", bar.sizing == nil)
+rawset(bar, "__left", 300); rawset(bar, "__top", 400)
+bar:GetScript("OnDragStop")(bar)
+check("Déplacement : position enregistrée par le coin haut-gauche", ns.db.windows.bar and ns.db.windows.bar.point == "TOPLEFT"
+    and ns.db.windows.bar.relPoint == "TOPLEFT" and ns.db.windows.bar.x == 300 and ns.db.windows.bar.y == 400 - (UIParent:GetHeight() or 0))
+check("Barre : plus de boutons « - », « + », « 100 % » (taille libre par le coin), échelle 1",
+    bar.scaleButtons == nil and bar.__scale == 1 and ns.db.scale.bar == nil)
 -- Bouton Fermer et bandeau de déplacement / close button and drag strip
 bar.close:Click()
 check("Bouton Fermer : barre masquée, message pour la rouvrir", not bar:IsShown() and ns.db.show == false

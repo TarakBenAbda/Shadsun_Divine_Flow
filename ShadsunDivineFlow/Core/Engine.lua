@@ -124,6 +124,10 @@ function E.Snapshot()
         -- Read refused: only a found echo (tracked instance) counts; a "no
         -- echo" answer in combat is unreliable.
         if tc and unread and T.echo.inst == nil then tc = nil end
+        -- En combat, un nombre lu avant le combat est périmé dès le premier
+        -- coup : seul un compte tenu par les événements du combat vaut.
+        -- In combat a count read before the fight is stale after one swing.
+        if tc and unread and T.echo.source ~= "events" then tc = nil end
         if tc and T.echo.inst == nil and not unread then
             T.FindEcho()
             if not T.findOk then tc = nil end

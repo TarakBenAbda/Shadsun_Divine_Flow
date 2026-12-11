@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## 0.4.3 – décembre 2026
+- Corrigé : en combat, la ligne des échos et l'alerte Épuration n'apparaissaient qu'après le combat.
+  - Échos : un nombre lu avant le combat était repris tel quel alors qu'il est périmé dès le premier coup. En combat, seul un compte tenu pendant le combat vaut ; sinon la ligne s'affiche.
+  - Débuffs : en combat, le jeu refuse les lectures habituelles. Nouvelle méthode : chaque aura qui apparaît sur toi est suivie par son numéro, et le jeu dit pour chacune si tu peux la retirer. Un « oui » de n'importe quelle méthode l'emporte.
+- Nouveau : l'étape à surveiller s'affiche en 3e ligne, en orange et à la taille de « Maintenant » : « À 3 échos : appuie sur [icône] Sceau de piété (touche) ». À sa gauche, un bouton Sceau de piété cliquable (vif et encadré en orange quand il faut regarder les échos, estompé sinon). Il est permis en combat car son sort ne change jamais. « Ensuite » passe alors en 4e ligne.
+- Après Piété : « Un coup sous Piété, puis [icône] Sceau d'autorité (touche) ».
+- Retiré de la barre : les boutons « - », « + », « 100 % » (la taille se change librement par le coin) ; ils restent dans la fenêtre des réglages. La barre utilitaire a toute la largeur.
+- Déplacement de la barre plus stable : le jeu n'enregistre plus sa propre position en plus de celle de l'add-on (les deux se contredisaient au rechargement), un redimensionnement resté actif est arrêté avant de déplacer, et la position est gardée par le coin haut-gauche.
+- /sdf diag : méthodes de détection des débuffs et leur réponse.
+
 ## 0.4.2 – décembre 2026
 - Le texte sous les boutons (Maintenant, raison, Ensuite, À surveiller) suit maintenant la taille de la barre : sa police grandit et rapetisse avec les boutons au lieu d'être coupée.
 - Grande icône « Maintenant » : affiche la touche du bouton conseillé (la même que sur la barre). Elle ne peut pas lancer le sort elle-même : le jeu interdit à un add-on de changer en combat le sort d'un bouton.

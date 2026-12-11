@@ -291,14 +291,20 @@ function B.Build()
     bar:SetMovable(true)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
+    -- Position gardée par l'add-on seul : le jeu ne l'enregistre pas en plus
+    -- (sinon les deux positions se contredisent au rechargement : la barre saute).
+    -- Position kept by the add-on only (otherwise the bar jumps on reload).
+    if bar.SetDontSavePosition then pcall(bar.SetDontSavePosition, bar, true) end
     bar:SetScript("OnDragStart", function(self)
         if ns.db.locked or InCombatLockdown() then return end
+        -- Un redimensionnement resté actif (souris relâchée hors du coin) est arrêté
+        -- A resize left running (mouse released off the corner) is stopped
+        if self.sizing then self.sizing = nil; self:StopMovingOrSizing(); B.SaveSize() end
         self:StartMoving()
     end)
     bar:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint(1)
-        ns.db.windows.bar = { point = point, relPoint = relPoint, x = x, y = y }
+        B.SavePosition()
     end)
     B.RestorePosition()
 
@@ -391,33 +397,28 @@ function B.Build()
         B.utils[i] = b
     end
 
-    -- Taille de la barre : « Taille », « - », « + », « 100 % » (même règle que
-    -- les fenêtres : pas de 10 %, 70 % à 150 %), alignés à droite.
+    -- Taille de la barre : libre, par le coin en bas à droite. Les boutons
+    -- « - », « + », « 100 % » ne sont plus sur la barre (place gagnée pour la
+    -- barre utilitaire) ; ils restent dans la fenêtre des réglages.
+    -- Bar size: free resize by the corner; no scale buttons on the bar.
     ns.db.scale = type(ns.db.scale) == "table" and ns.db.scale or {}
     local function applyScale()
         if InCombatLockdown() then return end
-        local s = U.Clamp(ns.db.scale.bar or 1, W.MIN_SCALE, W.MAX_SCALE)
-        ns.db.scale.bar = s
-        bar:SetScale(s)
+        ns.db.scale.bar = nil
+        bar:SetScale(1)
     end
-    local function step(d)
-        if InCombatLockdown() then combatRefusal("Impossible en combat."); return end
-        ns.db.scale.bar = math.floor(((ns.db.scale.bar or 1) + d) * 10 + 0.5) / 10
-        applyScale()
-    end
-    local reset = W.Button(bar, "100 %", 46, 20, function()
-        if InCombatLockdown() then combatRefusal("Impossible en combat."); return end
-        ns.db.scale.bar = 1; applyScale()
-    end)
-    local plus = W.Button(bar, "+", 22, 20, function() step(0.1) end)
-    plus:SetPoint("RIGHT", reset, "LEFT", -3, 0)
-    local minus = W.Button(bar, "-", 22, 20, function() step(-0.1) end)
-    minus:SetPoint("RIGHT", plus, "LEFT", -3, 0)
-    local lbl = W.Text(bar, "GameFontDisableSmall", "Taille")
-    lbl:SetPoint("RIGHT", minus, "LEFT", -5, 0)
-    bar.scaleButtons = { minus = minus, plus = plus, reset = reset, label = lbl }
     bar.ApplyScale = applyScale
     applyScale()
+
+    -- Bouton « À surveiller » : toujours le Sceau de piété en Vindicte (sort
+    -- fixe, donc cliquable et autorisé en combat), à gauche de la ligne
+    -- « À 3 échos ». Le bouton « Maintenant » ne peut pas l'être : son sort
+    -- change en combat, ce que le jeu interdit.
+    -- Watch button: always Seal of Righteousness in Retribution (fixed spell,
+    -- so clickable in combat), left of the "At 3 echoes" line.
+    local wb = makeButton("ShadsunDivineFlowWatch", bar, SLOT, true)
+    wb:Hide()
+    B.watchBtn = wb
 
     -- Redimensionnement libre par le coin inférieur droit (hors combat).
     -- Free resize from the bottom-right corner (out of combat).
@@ -444,6 +445,12 @@ function B.Build()
         bar.sizing = nil
         bar:StopMovingOrSizing()
         B.SaveSize()
+        B.SavePosition()
+    end)
+    -- Souris relâchée hors du coin : le redimensionnement s'arrête quand même
+    -- Mouse released off the corner: resizing still stops
+    grip:SetScript("OnHide", function()
+        if bar.sizing then bar.sizing = nil; bar:StopMovingOrSizing(); B.SaveSize() end
     end)
     grip:SetScript("OnEnter", function(self)
         W.ShowTip(self, "Redimensionner", "Tire ce coin pour changer la taille de la barre (hors combat, barre déverrouillée).")
@@ -536,8 +543,8 @@ function B.Metrics(w, h)
     m.textY = y
     -- Barre utilitaire et boutons de taille en bas, si la place le permet
     -- Utility row and size buttons at the bottom, when there is room
-    m.showScale = w >= 300
-    local reserve = m.showScale and 160 or 0
+    m.showScale = false
+    local reserve = 0
     local uFit = math.floor((w - m.pad * 2 - reserve - (NU - 1) * UGAP) / NU)
     m.util = U.Clamp(math.min(math.floor(m.slot * 0.62), uFit), 10, 56)
     local bottom = h - m.pad
@@ -551,9 +558,18 @@ function B.Metrics(w, h)
     m.lineH = m.fontLine + 4
     local nowH = m.fontNow + 4
     local avail = textBottom - (-m.textY)
-    m.lines = 0
-    if avail >= nowH then m.lines = U.Clamp(1 + math.floor((avail - nowH) / m.lineH), 0, 4) end
-    m.icon = (m.lines >= 2) and math.min(math.floor(m.slot * 0.75), nowH + (m.lines - 1) * m.lineH) or 0
+    -- Lignes 1 et 3 à la taille de « Maintenant », 2 et 4 plus petites
+    -- Lines 1 and 3 use the "Now" size, 2 and 4 smaller
+    local heights = { nowH, m.lineH, nowH, m.lineH }
+    m.lines, m.textH = 0, 0
+    for i = 1, 4 do
+        if m.textH + heights[i] <= avail then m.lines, m.textH = i, m.textH + heights[i] else break end
+    end
+    m.icon = (m.lines >= 2) and math.min(math.floor(m.slot * 0.75), nowH + m.lineH) or 0
+    -- Ligne 3 (« À surveiller » ou « Ensuite ») à la taille de « Maintenant » ;
+    -- bouton « À surveiller » à gauche des lignes 3 et 4
+    -- Line 3 uses the "Now" size; watch button left of lines 3-4
+    m.watch = (m.lines >= 3 and m.icon > 0) and math.min(m.icon, nowH + m.lineH) or 0
     return m
 end
 
@@ -615,7 +631,7 @@ function B.Layout(w, h)
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     local yOff = 0
     for i, fs in ipairs(bar.lines) do
-        local px = (i == 1) and m.fontNow or m.fontLine
+        local px = (i == 1 or i == 3) and m.fontNow or m.fontLine
         if fs.sdfFont ~= px then
             fs.sdfFont = px
             pcall(fs.SetFont, fs, font, px, "")
@@ -624,7 +640,18 @@ function B.Layout(w, h)
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", tx, m.textY - yOff)
         fs:SetShown(i <= m.lines)
-        yOff = yOff + ((i == 1) and (m.fontNow + 4) or m.lineH)
+        if i == 3 then m.line3Y = m.textY - yOff end
+        yOff = yOff + ((i == 1 or i == 3) and (m.fontNow + 4) or m.lineH)
+    end
+    -- Bouton « À surveiller » sous la grande icône / watch button under the big icon
+    local wb = B.watchBtn
+    if wb then
+        wb:ClearAllPoints()
+        wb:SetSize(math.max(1, m.watch), math.max(1, m.watch))
+        wb:SetPoint("TOPLEFT", m.pad + math.floor((m.icon - m.watch) / 2), (m.line3Y or m.textY) + 2)
+        wb:SetShown(m.watch > 0 and wb.spellKey ~= nil)
+        wb.keyText:SetShown(m.watch >= 22)
+        B.SetTimerFont(wb, m.watch)
     end
     pcall(bar.nowKey.SetFont, bar.nowKey, font, U.Clamp(math.floor(m.icon * 0.32 + 0.5), 8, 14), "OUTLINE")
     -- Barre utilitaire / utility row
@@ -636,10 +663,6 @@ function B.Layout(w, h)
         b.keyText:SetShown(m.util >= 22)
         B.SetTimerFont(b, m.util)
     end
-    local sb = bar.scaleButtons
-    for _, wdg in pairs(sb) do wdg:SetShown(m.showScale and m.showUtil) end
-    sb.reset:ClearAllPoints()
-    sb.reset:SetPoint("TOPRIGHT", -(m.pad + 14), m.utilY - m.util / 2 + 10)
 end
 
 -- Police du gros chiffre proportionnelle au bouton, contour épais
@@ -676,6 +699,20 @@ function B.ResetSize()
     return true
 end
 
+-- Position mémorisée par le coin haut-gauche (stable quand la taille change)
+-- Position saved by the top-left corner (stable when the size changes)
+function B.SavePosition()
+    local bar = B.frame
+    if not bar then return end
+    local l, t = bar:GetLeft(), bar:GetTop()
+    if not (l and t) then return end
+    local sc = (bar:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    local x, y = l * sc, t * sc - (UIParent:GetHeight() or 0)
+    ns.db.windows.bar = { point = "TOPLEFT", relPoint = "TOPLEFT", x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", UIParent, "TOPLEFT", ns.db.windows.bar.x / sc, ns.db.windows.bar.y / sc)
+end
+
 function B.RestorePosition()
     local bar = B.frame
     if not bar or InCombatLockdown() then return end
@@ -691,7 +728,7 @@ end
 function B.ResetPosition()
     if InCombatLockdown() then return false end
     ns.db.windows.bar = nil
-    ns.db.scale.bar = 1
+    ns.db.scale.bar = nil
     B.RestorePosition()
     if B.frame then B.frame.ApplyScale() end
     B.ResetSize()
@@ -708,6 +745,7 @@ function B.ApplyClicks()
     B.clickMode = mode
     for _, b in ipairs(B.slots) do b:RegisterForClicks(mode) end
     for _, b in ipairs(B.utils) do b:RegisterForClicks(mode) end
+    if B.watchBtn then B.watchBtn:RegisterForClicks(mode) end
     if B.frame then
         B.frame.prev:RegisterForClicks(mode)
         B.frame.next:RegisterForClicks(mode)
@@ -758,6 +796,18 @@ function B.Apply()
             b:SetAttribute("spell", nil)
             b:Hide()
         end
+    end
+    -- Bouton « À surveiller » : Sceau de piété en Vindicte (talent Courroux descellé)
+    local wb = B.watchBtn
+    if spec == "ret" and S.Known("righteousness") and S.Known("command") then
+        wb.spellKey = "righteousness"
+        wb:SetAttribute("type", "spell")
+        wb:SetAttribute("spell", S.Name("righteousness"))
+        wb.icon:SetTexture(S.Icon("righteousness"))
+    else
+        wb.spellKey = nil
+        wb:SetAttribute("type", nil)
+        wb:SetAttribute("spell", nil)
     end
     B.ApplyClicks()
     B.Layout(bar:GetWidth(), bar:GetHeight())
@@ -1006,15 +1056,35 @@ function B.Update()
     else
         bar.nowText:SetText(U.Color(U.colors.dim, TR("Attaque automatique : attends la prochaine recharge")))
     end
-    if nxt and ns.db.showNext then
-        bar.nextText:SetText(TR("Ensuite : %s", U.Color("ff8cb8ff", S.Name(nxt[1]))))
+    -- Ligne 3 : l'étape à surveiller (orange, taille de « Maintenant ») si elle
+    -- existe, sinon « Ensuite » ; ligne 4 : « Ensuite » ou le premier message.
+    -- Line 3: the watch step (orange, "Now" size) if any, else "Next";
+    -- line 4: "Next" or the first message.
+    local nextLine = (nxt and ns.db.showNext) and TR("Ensuite : %s", U.Color("ff8cb8ff", S.Name(nxt[1]))) or ""
+    local info
+    for _, a in ipairs(alerts) do if not a.watch then info = a; break end end
+    local infoLine = info and U.Color("ffffa040", B.AlertText(info)) or ""
+    if watch then
+        bar.nextText:SetText(U.Color("ffff9933", B.AlertText(watch)))
+        bar.infoText:SetText(nextLine ~= "" and nextLine or infoLine)
     else
-        bar.nextText:SetText("")
+        bar.nextText:SetText(nextLine)
+        bar.infoText:SetText(infoLine)
     end
-    -- Ligne d'information : l'étape à surveiller en priorité, sinon la 1re alerte
-    -- Info line: the watch step first, else the first alert
-    local info = watch or alerts[1]
-    bar.infoText:SetText(info and U.Color("ffffa040", B.AlertText(info)) or "")
+    -- Bouton « À surveiller » : vif et encadré en orange quand c'est le moment
+    -- de regarder les échos, estompé sinon / bright when relevant, dimmed otherwise
+    local wb = B.watchBtn
+    if wb and wb.spellKey and wb:IsShown() then
+        pcall(updateCooldown, wb, wb.spellKey)
+        pcall(tint, wb, wb.spellKey, st.t.hostile)
+        if watch and watch.watch == wb.spellKey then
+            wb:SetAlpha(1)
+            setBorder(wb, ORANGE, pulse)
+        else
+            wb:SetAlpha(0.35)
+            setBorder(wb, BORDER_IDLE)
+        end
+    end
     for _, a in ipairs(alerts) do
         if a.big then B.ShowBig(a[1], a.key) end
     end

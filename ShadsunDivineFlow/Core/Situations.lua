@@ -70,9 +70,9 @@ local function retAlerts(st, out)
     -- bouton Piété surligné ; puis, après Piété, un coup avant l'Autorité.
     -- Watch line (echo count hidden): icons and Righteousness button outlined.
     if st.releasing then
-        out[#out + 1] = { "À surveiller : un coup sous Piété, puis remets l'Autorité", watch = "command" }
+        out[#out + 1] = { "Un coup sous Piété, puis %s", watch = "command", icons = { "command" } }
     elseif st.seal == "command" and st.echoKnown == false and st.unsealed and st.combat then
-        out[#out + 1] = { "À surveiller : à 3 %s Écho d'autorité, passe en %s", watch = "righteousness", icons = { "command", "righteousness" } }
+        out[#out + 1] = { "À 3 échos : appuie sur %s", watch = "righteousness", icons = { "righteousness" } }
     end
 end
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 – December 2026
+- Fixed: in combat, the echo line and the Cleanse alert only showed after the fight.
+  - Echoes: a count read before the fight was reused although it is stale after the first swing. In combat only a count kept during the fight counts; otherwise the line shows.
+  - Debuffs: in combat the game refuses the usual reads. New method: each aura appearing on you is tracked by its instance ID, and the game tells for each whether you can dispel it. A "yes" from any method wins.
+- New: the step to watch shows on the 3rd line, in orange and at the "Now" size: "At 3 echoes: press [icon] Seal of Righteousness (key)". On its left, a clickable Seal of Righteousness button (bright and outlined in orange when you should watch the echoes, dimmed otherwise). It is allowed in combat because its spell never changes. "Next" then moves to the 4th line.
+- After Righteousness: "One hit under Righteousness, then [icon] Seal of Command (key)".
+- Removed from the bar: the "-", "+", "100 %" buttons (size changes freely by the corner); they stay in the settings window. The utility bar gets the full width.
+- Steadier bar dragging: the game no longer saves its own position on top of the add-on's (the two conflicted on reload), a resize left running is stopped before moving, and the position is kept by the top-left corner.
+- /sdf diag: debuff detection methods and their answers.
+
 ## 0.4.2 – December 2026
 - The text under the buttons (Now, reason, Next, Watch) now follows the bar size: its font grows and shrinks with the buttons instead of being cut off.
 - Big "Now" icon: shows the key of the suggested button (the same as on the bar). It cannot cast the spell itself: the game forbids an add-on from changing a button's spell in combat.

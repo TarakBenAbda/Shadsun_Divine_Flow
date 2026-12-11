@@ -29,7 +29,7 @@ G.COMMON = {
         { "p", "Courroux descellé est le dernier talent de l'arbre Vindicte. Chaque coup d'arme porté sous un sceau en met une copie de côté pendant 15 secondes, jusqu'à 3 copies. Le premier coup porté sous un autre sceau dépense toutes les copies : chacune redonne au sceau stocké sa chance normale de se déclencher." },
         { "spell", "command", "Le buff à regarder s'appelle Écho d'autorité : même icône que le Sceau d'autorité, avec un chiffre (1, 2 ou 3) dessus, à côté de l'icône du sceau dans tes buffs." },
         { "spell", "righteousness", "Le geste : à 3 échos, passe en Sceau de piété. Ton coup suivant libère les trois déclenchements d'Autorité d'un seul coup. Laisse partir ce coup, puis remets aussitôt le Sceau d'autorité pour recommencer à stocker." },
-        { "p", "En combat, le jeu cache aux add-ons le nombre d'échos. La barre l'indique donc dans sa ligne « À surveiller », avec les icônes, et encadre le bouton du Sceau de piété en orange : c'est à toi de regarder le chiffre. Après ton passage en Piété, l'add-on attend la durée d'un coup de ton arme, puis te conseille de remettre l'Autorité." },
+        { "p", "En combat, le jeu cache aux add-ons le nombre d'échos. Sous « Maintenant », la barre affiche donc la ligne « À 3 échos : appuie sur Sceau de piété », avec à sa gauche un bouton Sceau de piété cliquable, encadré en orange : c'est à toi de regarder le chiffre. Après ton passage en Piété, l'add-on attend la durée d'un coup de ton arme, puis te conseille de remettre l'Autorité." },
     } },
     { id = "c_buffs", title = "Bénédictions, auras et Épuration", items = {
         { "p", "Une seule bénédiction et une seule aura comptent à la fois. La barre utilitaire encadre en rouge celles qui te manquent ; garde-les actives avant chaque combat." },
@@ -41,7 +41,7 @@ G.COMMON = {
         { "spell", "cleanse", "Épuration : retire un poison, une maladie ou un effet magique, sur toi ou sur l'allié ciblé. Quand un tel débuff est sur toi, le bouton passe en rouge et un message s'affiche sous les boutons. Un débuff retiré tôt, c'est de la vie et du temps gagnés." },
     } },
     { id = "c_screen", title = "Lire ton écran", items = {
-        { "p", "En haut à droite : tes buffs (sceau, échos, bénédiction, aura) avec leur durée. Sous les boutons de la barre Divine Flow : « Maintenant » (le sort à lancer), « Ensuite » (le suivant), puis la ligne « À surveiller » ou un message. Le bouton conseillé brille en vert, le suivant est encadré en bleu, celui à surveiller en orange." },
+        { "p", "En haut à droite : tes buffs (sceau, échos, bénédiction, aura) avec leur durée. Sous les boutons de la barre Divine Flow : « Maintenant » (le sort à lancer, avec sa touche sur la grande icône) et sa raison, puis l'étape à surveiller (en orange, avec son bouton cliquable à gauche) ou « Ensuite » (le suivant), puis un message. Le bouton conseillé brille en vert, le suivant est encadré en bleu, celui à surveiller en orange." },
         { "p", "Un bouton grisé n'est pas utilisable pour l'instant ; rouge, la cible est hors de portée ; bleu, il te manque du mana. Le gros chiffre au centre d'un bouton est sa recharge, ou le temps restant de son effet (sceau, bénédiction)." },
     } },
 }

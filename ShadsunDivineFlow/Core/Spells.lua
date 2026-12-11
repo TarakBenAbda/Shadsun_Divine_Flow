@@ -223,7 +223,10 @@ function S.Auras(unit, filter)
     -- New instances with a hidden name (to recognise the effect of a cast)
     local seen, newHidden = {}, 0
     for _, r in ipairs(raw) do
-        if r.instance then seen[r.instance] = true end
+        if r.instance then
+            seen[r.instance] = true
+            if unit == "player" and T then T.auraIds[r.instance] = true end
+        end
         if mine and isSecret(r.name) and r.instance and not T.inst[r.instance] and not T.prev[r.instance] then
             newHidden = newHidden + 1
         end
@@ -283,23 +286,48 @@ function S.Dispellable(unit)
     unit = unit or "player"
     local F = "HARMFUL|RAID"
     local CU = C_UnitAuras
+    local T = ns.Tracker
+    -- Chaque méthode répond true, false ou nil (refus) ; un « oui » l'emporte,
+    -- car en combat le jeu peut répondre « rien » à tort (vu pour les échos).
+    -- Each method answers true, false or nil; a "yes" wins.
+    local answers = {}
+    local function plain(v) if v == nil or isSecret(v) then return nil end return v end
     if CU and CU.GetAuraDataByIndex then
         local ok, a = try(CU.GetAuraDataByIndex, unit, 1, F)
-        if ok then return a ~= nil end
+        answers.index = ok and (a ~= nil) or nil
     end
     if CU and CU.GetAuraSlots then
         local ok, n = pcall(function() return select("#", CU.GetAuraSlots(unit, F)) end)
-        if ok and type(n) == "number" then return n > 1 end
+        answers.slots = (ok and type(n) == "number") and (n > 1) or nil
     end
     if CU and CU.GetUnitAuraInstanceIDs then
         local ok, n = pcall(function() local ids = CU.GetUnitAuraInstanceIDs(unit, F); return ids and #ids or 0 end)
-        if ok and type(n) == "number" then return n > 0 end
+        answers.ids = (ok and type(n) == "number") and (n > 0) or nil
     end
-    if UnitAura then
+    -- 4e méthode : débuffs suivis par leur numéro (événements d'aura), filtre
+    -- « que tu peux retirer » demandé pour chacun.
+    -- 4th method: auras tracked by instance ID, dispel filter asked for each.
+    if unit == "player" and T and T.auraIds and CU and CU.IsAuraFilteredOutByInstanceID then
+        local any, got = false, false
+        for id in pairs(T.auraIds) do
+            local ok, out = pcall(CU.IsAuraFilteredOutByInstanceID, unit, id, F)
+            if ok then out = plain(out) else out = nil end
+            if out ~= nil then got = true end
+            if out == false then any = true end      -- pas filtré = débuff retirable
+        end
+        if got then answers.tracked = any end
+    end
+    if not (CU and CU.GetAuraDataByIndex) and UnitAura then
         local ok, n = try(UnitAura, unit, 1, F)
-        if ok then return n ~= nil end
+        answers.legacy = ok and (n ~= nil) or nil
     end
-    return nil
+    if T then T.dispelAnswers = answers end
+    local result
+    for _, v in pairs(answers) do
+        if v == true then return true end
+        if v == false then result = false end
+    end
+    return result
 end
 
 -- -----------------------------------------------------------------------------
