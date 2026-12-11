@@ -378,11 +378,14 @@ cds = { ["Jugement"] = { M.time - 2, 10 } }
 tick(ns)
 local sc = slotOf(ns, "command")
 local jb = slotOf(ns, "judgement")
-check("Minuteur : durée restante du sceau actif (13m) et jauge dorée", sc.timer.__text == "13m" and sc.gauge:IsShown(), sc.timer.__text)
-check("Minuteur : recharge restante du Jugement au centre (7.8)", jb.cdText.__text == "7.8", jb.cdText.__text)
+check("Minuteur : gros chiffre au centre pour la durée du sceau (13m) et jauge sous le bouton",
+    sc.cdText.__text == "13m" and sc.gauge:IsShown() and sc.track:IsShown(), sc.cdText.__text)
+check("Minuteur : gros chiffre de la recharge du Jugement (7.8)", jb.cdText.__text == "7.8", jb.cdText.__text)
+check("Minuteur : police grande à contour épais, proportionnelle au bouton",
+    sc.cdText.__fontSize == 20 and sc.cdText.__fontFlags == "THICKOUTLINE", sc.cdText.__fontSize)
 ns.db.timers = false
 tick(ns)
-check("Minuteurs désactivables dans les réglages", sc.timer.__text == "" and jb.cdText.__text == "")
+check("Minuteurs désactivables dans les réglages", sc.cdText.__text == "" and jb.cdText.__text == "" and not sc.gauge:IsShown())
 ns.db.timers = true
 cds = {}
 bar:SetAttribute("page", 3)

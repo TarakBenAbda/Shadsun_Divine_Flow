@@ -176,21 +176,27 @@ local function makeButton(name, parent, size, isUtil)
     key:SetPoint("TOPRIGHT", -3, -3)
     key:SetJustifyH("RIGHT")
     b.keyText = key
-    -- Minuteurs : recharge au centre, durée restante de l'effet actif en bas
-    -- avec une jauge dorée. / Timers: cooldown in the centre, remaining effect
-    -- duration at the bottom with a gold gauge.
+    -- Minuteurs (style « gros chiffre ») : un grand nombre blanc cerné de noir
+    -- au centre de l'icône (recharge, sinon durée restante de l'effet actif)
+    -- et une jauge dorée sous le bouton pour la durée de l'effet.
+    -- Timers ("big number" style): large white outlined number in the centre
+    -- (cooldown, else remaining effect duration) and a gold gauge under the button.
     local cdText = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     cdText:SetPoint("CENTER", 0, 0)
     cdText:SetTextColor(1, 1, 1)
     b.cdText = cdText
-    local timer = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    timer:SetPoint("BOTTOM", 0, 5)
-    timer:SetTextColor(1, 0.85, 0.35)
-    b.timer = timer
-    local gauge = b:CreateTexture(nil, "OVERLAY")
-    gauge:SetHeight(3)
-    gauge:SetPoint("BOTTOMLEFT", 2, 2)
-    gauge:SetColorTexture(W.GOLD[1], W.GOLD[2], W.GOLD[3], 0.95)
+    b.timer = cdText
+    local track = b:CreateTexture(nil, "BACKGROUND")
+    track:SetHeight(4)
+    track:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
+    track:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
+    track:SetColorTexture(0, 0, 0, 0.75)
+    track:Hide()
+    b.track = track
+    local gauge = b:CreateTexture(nil, "ARTWORK")
+    gauge:SetHeight(4)
+    gauge:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
+    gauge:SetColorTexture(0.95, 0.66, 0.25, 1)
     gauge:Hide()
     b.gauge = gauge
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -551,6 +557,7 @@ function B.Layout(w, h)
         b.glow:SetPoint("TOPLEFT", -g, g)
         b.glow:SetPoint("BOTTOMRIGHT", g, -g)
         b.keyText:SetShown(m.slot >= 22)
+        B.SetTimerFont(b, m.slot)
     end
     -- Textes / text
     local tx = m.pad + (m.icon > 0 and (m.icon + 8) or 0)
@@ -571,11 +578,21 @@ function B.Layout(w, h)
         b:SetPoint("TOPLEFT", m.pad + (i - 1) * (m.util + UGAP), m.utilY)
         b:SetShown(m.showUtil and ns.db.utility and b.spellKey ~= nil)
         b.keyText:SetShown(m.util >= 22)
+        B.SetTimerFont(b, m.util)
     end
     local sb = bar.scaleButtons
     for _, wdg in pairs(sb) do wdg:SetShown(m.showScale and m.showUtil) end
     sb.reset:ClearAllPoints()
     sb.reset:SetPoint("TOPRIGHT", -(m.pad + 14), m.utilY - m.util / 2 + 10)
+end
+
+-- Police du gros chiffre proportionnelle au bouton, contour épais
+-- Big-number font scaled to the button, thick outline
+function B.SetTimerFont(b, size)
+    local px = U.Clamp(math.floor(size * 0.42 + 0.5), 9, 32)
+    if b.timerFont == px then return end
+    b.timerFont = px
+    pcall(b.cdText.SetFont, b.cdText, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", px, "THICKOUTLINE")
 end
 
 function B.SaveSize()
@@ -782,23 +799,31 @@ local function activeAura(key, buffs)
 end
 
 local function updateTimers(b, key, st)
-    local show = ns.db.timers and (b:GetWidth() or 0) >= 20
-    -- Recharge restante (hors recharge globale) / remaining cooldown
+    local width = b:GetWidth() or 0
+    local show = ns.db.timers and width >= 18
     local rem = S.Remaining(key, st.now)
-    if show and rem > 0 and rem < math.huge then b.cdText:SetText(B.FormatTime(rem, true)) else b.cdText:SetText("") end
-    -- Durée restante de l'effet actif / remaining duration of the active effect
     local a = activeAura(key, st.buffs)
     local left = a and a.expires and a.expires > 0 and (a.expires - st.now) or 0
-    if show and a and left > 0 then
-        b.timer:SetText(B.FormatTime(left))
-        local w = (b:GetWidth() or 0) - 4
-        local frac = (a.duration and a.duration > 0) and math.min(1, left / a.duration) or 1
-        b.gauge:SetWidth(math.max(1, w * frac))
+    -- Gros chiffre : recharge en priorité, sinon durée restante de l'effet
+    -- Big number: cooldown first, otherwise remaining effect duration
+    local txt = ""
+    if show and rem > 0 and rem < math.huge then
+        txt = B.FormatTime(rem, true)
+        b.cdText:SetTextColor(1, 1, 1)
+    elseif show and left > 0 then
+        txt = B.FormatTime(left)
+        b.cdText:SetTextColor(1, 0.95, 0.8)
+    end
+    b.cdText:SetText(txt)
+    -- Jauge sous le bouton : durée de l'effet actif / gauge under the button
+    if show and a then
+        local frac = (left > 0 and a.duration and a.duration > 0) and math.min(1, left / a.duration) or 1
+        b.track:Show()
+        b.gauge:SetWidth(math.max(1, width * frac))
         b.gauge:Show()
     else
-        b.timer:SetText("")
-        b.gauge:SetShown(show and a ~= nil)
-        if show and a then b.gauge:SetWidth(math.max(1, (b:GetWidth() or 0) - 4)) end
+        b.track:Hide()
+        b.gauge:Hide()
     end
 end
 B.UpdateTimers = updateTimers

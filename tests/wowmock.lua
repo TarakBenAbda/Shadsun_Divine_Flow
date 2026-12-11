@@ -47,7 +47,7 @@ local EDIT = addAll({}, { "SetText", "GetText", "SetAutoFocus", "SetMaxLetters",
 local SLIDER = addAll({}, { "SetOrientation", "SetMinMaxValues", "GetMinMaxValues", "SetValue", "GetValue",
     "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "GetThumbTexture" })
 local SCROLL = addAll({}, { "SetScrollChild", "GetVerticalScroll", "SetVerticalScroll", "GetVerticalScrollRange", "UpdateScrollChildRect" })
-local FONTSTRING = addAll({}, { "SetText", "GetText", "SetJustifyH", "SetJustifyV", "SetWordWrap", "SetSpacing",
+local FONTSTRING = addAll({}, { "SetText", "GetText", "SetJustifyH", "SetJustifyV", "SetWordWrap", "SetSpacing", "SetFont",
     "SetTextColor", "SetFontObject", "GetStringWidth", "SetDrawLayer" })
 local TEXTURE = addAll({}, { "SetTexture", "SetColorTexture", "SetTexCoord", "SetVertexColor", "GetVertexColor", "SetBlendMode", "SetDrawLayer", "SetRotation" })
 local TOOLTIP = addAll({}, { "SetOwner", "AddLine", "AddDoubleLine", "ClearLines", "SetText", "NumLines", "SetItemByID",
@@ -234,6 +234,7 @@ function Widget:SetWordWrap() end
 function Widget:SetSpacing() end
 function Widget:SetTextColor() end
 function Widget:SetFontObject() end
+function Widget:SetFont(f, size, flags) self.__fontSize, self.__fontFlags = size, flags end
 function Widget:GetStringWidth() return 50 end
 function Widget:GetTextWidth() return 50 end
 function Widget:SetDrawLayer() end

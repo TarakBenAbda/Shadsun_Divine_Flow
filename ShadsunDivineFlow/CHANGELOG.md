@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## 0.3.5 – décembre 2026
+- Minuteurs plus visibles : un gros chiffre blanc cerné de noir au centre de l'icône (recharge en priorité, sinon durée restante du sceau, de la bénédiction ou de l'aura), taille proportionnelle au bouton, et une jauge orangée sous le bouton qui se vide avec la durée de l'effet.
+
 ## 0.3.4 – décembre 2026
 - Corrigé : sans cible, les bénédictions partaient sur l'allié le plus proche (cible « douce » du jeu) au lieu de toi. Les sorts d'aide (bénédictions, Bénédiction de protection, de liberté, Épuration, Imposition des mains, Éclair lumineux) vont maintenant sur ta cible amicale si tu en as une, sinon sur toi. Les auras, sceaux et attaques ne changent pas.
 

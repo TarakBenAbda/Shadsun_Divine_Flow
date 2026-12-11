@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.5 – December 2026
+- More visible timers: a large white outlined number in the centre of the icon (cooldown first, otherwise remaining seal, blessing or aura duration), sized to the button, and an orange gauge under the button that drains with the effect.
+
 ## 0.3.4 – December 2026
 - Fixed: with no target, blessings went to the nearest ally (the game's soft target) instead of you. Helpful spells (blessings, Blessing of Protection, Freedom, Cleanse, Lay on Hands, Flash of Light) now go to your friendly target if you have one, otherwise to you. Auras, seals and attacks are unchanged.
 
