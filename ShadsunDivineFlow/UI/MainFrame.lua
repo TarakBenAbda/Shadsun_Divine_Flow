@@ -314,6 +314,14 @@ local function takeHead(parent)
     local h = pool.head[used.head]
     if not h then
         h = W.FlatButton(parent, 100, 22, "GameFontNormal")
+        -- Flèche dessinée (la police du jeu n'a pas « ▼ ▶ » : carrés, vu en 0.4.0)
+        -- Drawn arrow (the game font lacks "▼ ▶": squares, seen in 0.4.0)
+        local arrow = h:CreateTexture(nil, "ARTWORK")
+        arrow:SetSize(12, 12)
+        arrow:SetPoint("LEFT", 8, 0)
+        arrow:SetVertexColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+        h.arrow = arrow
+        h.label:SetPoint("LEFT", 26, 0)
         h:SetScript("OnClick", function(self)
             UI.guideOpen[self.sid] = not UI.guideOpen[self.sid]
             UI.LayoutGuide()
@@ -382,9 +390,10 @@ function UI.LayoutGuide()
     for _, blk in ipairs(UI.GuideBlocks(s)) do
         local open = UI.guideOpen[blk.open]
         local h = takeHead(content)
-        h.sid = blk.open
+        h.sid, h.open = blk.open, open and true or false
         h:SetWidth(width)
-        h:SetText((open and "▼  " or "▶  ") .. TR(blk.title))
+        W.SetArrow(h.arrow, open and "down" or "right")
+        h:SetText(TR(blk.title))
         h:SetPoint("TOPLEFT", 0, -y)
         y = y + 28
         if open then

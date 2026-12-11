@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 – December 2026
+- Fixed: the "Watch: at 3 Echo of Command" line never showed in combat. The game answers "no echo" to the lookup by spell ID even with 3 echoes on screen; the add-on took that as "0 echoes". In combat only an echo instance actually found counts now; otherwise the count is unknown and the line is shown.
+- Fixed: squares before the guide titles (the game font lacks "▼ ▶"); replaced with the gold arrow of the dropdown lists.
+- Fixed: overlapping numbers on buttons on cooldown ("125", "563"): the game's built-in countdown was drawn over the big timer; it is hidden.
+
 ## 0.4.0 – December 2026
 - New: full guide in the "Situations" tab. For each situation: when to pick it, the idea, each spell step by step and why it sits there, what to watch yourself, common mistakes and the rhythm to learn to play without the add-on. Plus a common part: seals and Judgement in Forever, Unsealed Wrath and echoes, blessings, auras and Cleanse, reading your screen.
   - Real spell icons; on hover, the game tooltip (exact text, client language).

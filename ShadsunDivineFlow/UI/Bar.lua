@@ -165,6 +165,9 @@ local function makeButton(name, parent, size, isUtil)
     b.icon = icon
     local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     cd:SetAllPoints(icon)
+    -- Pas de chiffres du jeu : ils se superposaient au gros minuteur (« 125 », vu en 0.4.0)
+    -- No game numbers: they overlapped the big timer
+    cd:SetHideCountdownNumbers(true)
     b.cd = cd
     local glow = b:CreateTexture(nil, "OVERLAY")
     glow:SetPoint("TOPLEFT", -size * 0.22, size * 0.22)

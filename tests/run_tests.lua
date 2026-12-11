@@ -563,7 +563,8 @@ do
     auras.player.HELPFUL[2] = nil
     M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { 202 } })
     tick(ns)
-    check("Combat : écho consommé (instance disparue) → 0 charge", ns.Bar.last.st.echo == 0 and ns.Bar.last.st.echoKnown)
+    check("Combat : écho consommé (instance disparue) → nombre inconnu (un nouvel écho pourrait échapper au jeu), pas d'échange conseillé",
+        ns.Bar.last.st.echo == 0 and not ns.Bar.last.st.echoKnown)
     auras.player.HELPFUL[2] = { "Écho d'autorité", inst = 203, id = 1311999, count = 1, dur = 15, exp = M.time + 15 }
     M.FireEvent("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 203 } } })
     tick(ns)
@@ -601,6 +602,16 @@ do
         local stR = ns.Bar.last.st
         check("Lecture des auras refusée en combat : pas de « Remets le sceau » (sceau suivi)", stR.seal == "command"
             and stR.hidden.failed and nowKey(ns) ~= "command", tostring(stR.seal) .. "/" .. tostring(nowKey(ns)))
+        -- Cas vu en 0.4.0 : le jeu ne refuse pas la recherche par identifiant mais
+        -- répond « aucun écho » alors que 3 échos sont à l'écran → ligne affichée
+        C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end
+        C_UnitAuras.GetAuraDataBySpellName = function() return nil end
+        tick(ns)
+        local txt04 = ns.Bar.frame.infoText.__text or ""
+        check("Lecture refusée et « aucun écho » du jeu : nombre inconnu, ligne « À surveiller : à 3 Écho d'autorité » affichée",
+            ns.Bar.last.st.echoKnown == false and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
+            and txt04:find("Écho d'autorité", 1, true) ~= nil, txt04)
+        C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = refuse, refuse
         -- Une aura apparaît (écho ? débuff ? effet d'arme ?) : pas d'estimation
         M.time = M.time + 3
         M.FireEvent("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = { { auraInstanceID = 802 } } })
@@ -822,9 +833,17 @@ local function guideTexts()
     return table.concat(out, "\n")
 end
 local gt = guideTexts()
-check("Guide : sections « Quand choisir », « L'idée », « Le déroulé » ouvertes, « Erreurs fréquentes » repliée",
-    gt:find("▼  Quand choisir cette situation", 1, true) and gt:find("▼  Le déroulé, étape par étape", 1, true)
-    and gt:find("▶  Erreurs fréquentes", 1, true) and gt:find("Ton sceau ajoute des dégâts sacrés", 1, true) ~= nil)
+local function headOf(title)
+    for i = 1, ns.UI.guideUsed.head do
+        local h = ns.UI.guidePool.head[i]
+        if (h:GetText() or "") == title then return h end
+    end
+end
+local hq, hm = headOf("Quand choisir cette situation"), headOf("Erreurs fréquentes")
+check("Guide : sections « Quand choisir », « Le déroulé » ouvertes, « Erreurs fréquentes » repliée (flèche dessinée, pas de caractère ▼ ▶)",
+    hq and hq.open and headOf("Le déroulé, étape par étape").open and hm and not hm.open
+    and hq.arrow.__rotation == -math.pi / 2 and hm.arrow.__rotation == 0
+    and not gt:find("▼", 1, true) and not gt:find("▶", 1, true) and gt:find("Ton sceau ajoute des dégâts sacrés", 1, true) ~= nil)
 check("Guide : chaque étape avec le nom du sort et son explication (Jugement)", gt:find("Jugement dès qu'il est prêt : gros dégâts", 1, true) ~= nil)
 check("Guide : partie commune (échos, Épuration)", gt:find("Courroux descellé et les échos", 1, true) and gt:find("Bénédictions, auras et Épuration", 1, true) ~= nil)
 -- Ouvrir une section repliée / open a folded section
@@ -834,6 +853,7 @@ for i = 1, ns.UI.guideUsed.head do
 end
 mh:Click()
 check("Guide : clic sur « Erreurs fréquentes » → section dépliée", guideTexts():find("Laisser le sceau tomber", 1, true) ~= nil)
+check("Minuteurs : chiffres du jeu masqués sur les boutons (pas de chiffres superposés)", ns.Bar.slots[1].cd.__hideNums == true)
 mh = nil
 for i = 1, ns.UI.guideUsed.head do
     if (ns.UI.guidePool.head[i]:GetText() or ""):find("Erreurs fréquentes", 1, true) then mh = ns.UI.guidePool.head[i] end

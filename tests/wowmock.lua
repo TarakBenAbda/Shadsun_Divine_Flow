@@ -219,7 +219,7 @@ function Widget:SetCooldown(start, dur) self.__cd = { start, dur } end
 function Widget:Clear() self.__cd = nil end
 function Widget:SetReverse() end
 function Widget:SetDrawEdge() end
-function Widget:SetHideCountdownNumbers() end
+function Widget:SetHideCountdownNumbers(v) self.__hideNums = v end
 function Widget:SetSwipeColor() end
 function Widget:GetAttribute(k) return self.__attr and self.__attr[k] end
 -- Backdrop

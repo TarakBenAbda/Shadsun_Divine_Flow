@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.4.1 – décembre 2026
+- Corrigé : la ligne « À surveiller : à 3 Écho d'autorité » n'apparaissait jamais en combat. Le jeu répond « aucun écho » à la recherche par identifiant même quand 3 échos sont à l'écran ; l'add-on prenait cette réponse pour « 0 écho ». En combat, seule une instance d'écho réellement retrouvée compte maintenant ; sinon le nombre est inconnu et la ligne s'affiche.
+- Corrigé : carrés devant les titres du guide (la police du jeu n'a pas les caractères « ▼ ▶ ») ; remplacés par la flèche dorée des listes déroulantes.
+- Corrigé : chiffres superposés sur les boutons en recharge (« 125 », « 563 ») : le compte à rebours intégré du jeu s'affichait par-dessus le gros minuteur ; il est masqué.
+
 ## 0.4.0 – décembre 2026
 - Nouveau : guide complet dans l'onglet « Situations ». Pour chaque situation : quand la choisir, l'idée, le déroulé sort par sort avec pourquoi il est à cette place, ce qu'il faut surveiller soi-même, les erreurs fréquentes et le rythme à retenir pour jouer sans l'add-on. Plus une partie commune : sceaux et Jugement dans Forever, Courroux descellé et les échos, bénédictions, auras et Épuration, lecture de l'écran.
   - Vraies icônes des sorts ; au survol, l'info-bulle du jeu (texte exact, langue du client).

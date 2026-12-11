@@ -118,7 +118,13 @@ function E.Snapshot()
         -- « 0 lu avant le combat » sans instance suivie : un nouvel écho ne
         -- serait pas vu → inconnu / "0 read before combat" with no tracked
         -- instance: a new echo would go unseen → unknown
-        if tc and T.echo.inst == nil then
+        -- Lecture refusée : seul un écho retrouvé (instance suivie) compte ;
+        -- un « aucun écho » du jeu en combat n'est pas fiable (vu en 0.4.0 :
+        -- 3 échos à l'écran, le jeu répondait « aucun »).
+        -- Read refused: only a found echo (tracked instance) counts; a "no
+        -- echo" answer in combat is unreliable.
+        if tc and unread and T.echo.inst == nil then tc = nil end
+        if tc and T.echo.inst == nil and not unread then
             T.FindEcho()
             if not T.findOk then tc = nil end
         end

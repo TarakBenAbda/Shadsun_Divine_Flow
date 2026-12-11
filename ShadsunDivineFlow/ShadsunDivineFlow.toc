@@ -3,7 +3,7 @@
 ## Notes: Paladin Protection and Retribution: clickable, bindable bars per situation with live guidance (WoW Forever).
 ## Notes-frFR: Paladin Protection et Vindicte : barres cliquables et bindables par situation, avec guidage en direct (WoW Forever).
 ## Author: Shadsun
-## Version: 0.4.0
+## Version: 0.4.1
 ## X-Code-Author: Tarak Ben Abda
 ## X-License: GPLv3
 ## IconTexture: Interface\AddOns\ShadsunDivineFlow\Media\icon
