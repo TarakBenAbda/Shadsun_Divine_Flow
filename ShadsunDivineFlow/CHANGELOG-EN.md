@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.8 – December 2026
+- Unsealed Wrath stacks (Echoes of Command) counted in combat although the client hides the number:
+  - the echo is found by its spell ID, learned out of combat the first time you have it;
+  - each new stack reported by the game counts as one (max 3); the counter resets when the echo is consumed or expires (15 s);
+  - at 3 stacks, "switch to Seal of Righteousness" is suggested again in combat.
+- Seal of Righteousness button: stack count bottom-left and a green glow at 3 stacks. If the add-on cannot count, the game itself draws this number and glow from the hidden value.
+- Combat log probe: the add-on checks whether it can read it on this client and uses it to count stacks if so. If the client blocks access, the probe is disabled for this character (the game message appears only once). Result shown in /sdf diag.
+- /sdf diag: tracked stacks and their source, combat log status.
+
 ## 0.3.7 – December 2026
 - Fixed: in combat the client hides buff names, stacks and durations and spell cooldowns. The add-on lost your seal ("Reapply Seal of Command" while it was up) and thought every spell was ready. State is now tracked another way:
   - buffs read out of combat stay recognised in combat by their instance ID, which is never hidden;

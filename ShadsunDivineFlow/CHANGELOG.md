@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 0.3.8 – décembre 2026
+- Charges de Courroux descellé (échos d'autorité) comptées en combat, alors que le jeu cache leur nombre :
+  - l'écho est retrouvé par son identifiant, appris hors combat la première fois que tu l'as ;
+  - chaque nouvelle charge signalée par le jeu compte pour une (3 au plus), et le compteur repart à zéro quand l'écho est consommé ou expire (15 s) ;
+  - à 3 charges, « passe en Sceau de piété » est de nouveau conseillé en combat.
+- Bouton Sceau de piété : nombre de charges en bas à gauche, et halo vert à 3 charges. Si l'add-on ne peut pas compter, c'est le jeu qui affiche ce chiffre et ce halo à partir du nombre caché.
+- Test du journal de combat : l'add-on vérifie s'il peut le lire sur ce client et s'en sert pour compter les charges si c'est le cas. Si le jeu bloque l'accès, le test se désactive pour ce personnage (le message du jeu n'apparaît qu'une fois). Résultat visible dans /sdf diag.
+- /sdf diag : charges suivies et leur source, état du journal de combat.
+
 ## 0.3.7 – décembre 2026
 - Corrigé : en combat, le jeu cache le nom, les charges et la durée de tes buffs ainsi que les recharges de tes sorts. L'add-on ne voyait plus ton sceau (« Remets le Sceau d'autorité » alors qu'il était actif) et croyait tous les sorts prêts. Il suit maintenant l'état autrement :
   - chaque buff lu hors combat reste reconnu en combat grâce à son numéro, que le jeu ne cache pas ;

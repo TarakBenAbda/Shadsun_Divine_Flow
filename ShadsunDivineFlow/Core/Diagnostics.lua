@@ -108,7 +108,15 @@ function D.Report()
         for _ in pairs(T.inst) do nInst = nInst + 1 end
         add("Suivi : sceau " .. tostring(seal) .. (exp and exp > 0 and string.format(" (%.0f s)", exp - GetTime()) or "")
             .. " · auras reconnues " .. nInst .. " · derniers sorts : " .. (#T.history > 0 and table.concat(T.history, ", ") or "aucun"))
+        local c = T.clog
+        local STATE = { untested = "non testé", nofunc = "fonction absente", readerror = "erreur de lecture",
+            secret = "valeurs cachées", readable = "lisible", blocked = "bloqué par le jeu (test désactivé)",
+            subscribed = "abonné, en attente d'un combat", refused = "abonnement refusé" }
+        add("Journal de combat : " .. tostring(STATE[c.state] or c.state) .. " · événements " .. c.events .. " (lisibles " .. c.plain
+            .. ", cachés " .. c.secret .. ")")
         local l = db.learned or {}
+        add("Échos d'autorité : " .. tostring(T.echo.count) .. " · source " .. tostring(T.echo.source) .. " · instance "
+            .. tostring(T.echo.inst) .. " · identifiant appris " .. tostring(l.echoId) .. " · nom " .. tostring(l.echoName))
         local parts = {}
         for _, k in ipairs(sortedKeys(l.cd or {})) do parts[#parts + 1] = k .. "=" .. tostring(l.cd[k]) end
         add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune"))
@@ -117,7 +125,7 @@ function D.Report()
     if last then
         local st = last.st
         add(string.format("Dernier état : vie %.0f %% · mana %.0f %% · sceau %s · échos %d%s · cible %s (vie %.0f %%, élite/longue %s, Croisé %s)",
-            st.hp, st.mana, tostring(st.seal), st.echo or 0, st.echoKnown == false and " (cachés)" or "", tostring(st.t.hostile),
+            st.hp, st.mana, tostring(st.seal), st.echo or 0, " (" .. tostring(st.echoSource) .. ")", tostring(st.t.hostile),
             st.t.hp or 0, tostring(st.t.long), tostring(st.t.jotc)))
         add("Conseil : maintenant " .. tostring(last.now and last.now[1]) .. " · ensuite " .. tostring(last.next and last.next[1]))
     end

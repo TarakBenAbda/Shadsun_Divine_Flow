@@ -185,6 +185,26 @@ local function makeButton(name, parent, size, isUtil)
     cdText:SetPoint("CENTER", 0, 0)
     cdText:SetTextColor(1, 1, 1)
     b.cdText = cdText
+    -- Échos d'autorité (bouton Piété) : chiffre en bas à gauche et halo vert
+    -- à 3 charges. Le halo est une barre de progression (2 à 3) qui accepte
+    -- le nombre même caché par le jeu : il s'allume sans que l'add-on le lise.
+    -- Echoes (Righteousness button): count bottom-left and a green glow at 3
+    -- stacks, drawn by a 2-to-3 status bar that accepts the hidden count.
+    if not isUtil then
+        local echoText = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        echoText:SetPoint("BOTTOMLEFT", 3, 2)
+        echoText:SetTextColor(1, 0.6, 0.15)
+        b.echoText = echoText
+        local eb = CreateFrame("StatusBar", nil, b)
+        eb:SetPoint("TOPLEFT", -size * 0.22, size * 0.22)
+        eb:SetPoint("BOTTOMRIGHT", size * 0.22, -size * 0.22)
+        eb:SetStatusBarTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        eb:SetStatusBarColor(GREEN[1], GREEN[2], GREEN[3], 1)
+        eb:SetMinMaxValues(2, 3)
+        eb:SetValue(0)
+        eb:Hide()
+        b.echoBar = eb
+    end
     b.timer = cdText
     local track = b:CreateTexture(nil, "BACKGROUND")
     track:SetHeight(4)
@@ -839,6 +859,33 @@ local function updateTimers(b, key, st)
 end
 B.UpdateTimers = updateTimers
 
+-- Échos sur le bouton Piété / echoes on the Righteousness button
+local function updateEcho(b, key, st)
+    if not b.echoText then return end
+    if key ~= "righteousness" or B.spec ~= "ret" then
+        b.echoText:SetText(""); b.echoBar:Hide(); return
+    end
+    if st.echoKnown then
+        b.echoText:SetText(st.echo > 0 and tostring(st.echo) or "")
+        b.echoBar:Hide()
+        return
+    end
+    -- Nombre caché : affiché tel quel par le jeu, sans être lu
+    -- Hidden count: displayed by the game as is, never read
+    local T = ns.Tracker
+    local inst, a = T.FindEcho()
+    if not inst then b.echoText:SetText(""); b.echoBar:Hide(); return end
+    local okTxt, str = false, nil
+    if C_UnitAuras and C_UnitAuras.GetAuraApplicationDisplayCount then
+        okTxt, str = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, "player", inst, 1, T.ECHO_MAX)
+    end
+    if not (okTxt and str ~= nil and pcall(b.echoText.SetText, b.echoText, str)) then
+        pcall(b.echoText.SetText, b.echoText, a.applications)
+    end
+    if pcall(b.echoBar.SetValue, b.echoBar, a.applications) then b.echoBar:Show() else b.echoBar:Hide() end
+end
+B.UpdateEcho = updateEcho
+
 local function tint(b, key, hostile)
     local usable, noMana = S.RawUsable(S.Name(key))
     local range = hostile and S.RawInRange(S.Name(key), "target")
@@ -863,6 +910,8 @@ function B.Update()
             if not okCd then ns.Diag.Error("recharge " .. k, errCd) end
             pcall(tint, b, k, st.t.hostile)
             pcall(updateTimers, b, k, st)
+            local okE, errE = pcall(updateEcho, b, k, st)
+            if not okE then ns.Diag.Error("échos", errE) end
             if now and now[1] == k then
                 b.glow:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
                 b.glow:SetAlpha(pulse)

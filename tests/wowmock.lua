@@ -46,6 +46,8 @@ local EDIT = addAll({}, { "SetText", "GetText", "SetAutoFocus", "SetMaxLetters",
     "HighlightText", "SetCursorPosition", "SetMultiLine", "SetFontObject", "SetNumeric", "Insert", "SetTextInsets", "SetJustifyH" })
 local SLIDER = addAll({}, { "SetOrientation", "SetMinMaxValues", "GetMinMaxValues", "SetValue", "GetValue",
     "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "GetThumbTexture" })
+local STATUSBAR = addAll({}, { "SetOrientation", "SetMinMaxValues", "GetMinMaxValues", "SetValue", "GetValue",
+    "SetStatusBarTexture", "GetStatusBarTexture", "SetStatusBarColor" })
 local SCROLL = addAll({}, { "SetScrollChild", "GetVerticalScroll", "SetVerticalScroll", "GetVerticalScrollRange", "UpdateScrollChildRect" })
 local FONTSTRING = addAll({}, { "SetText", "GetText", "SetJustifyH", "SetJustifyV", "SetWordWrap", "SetSpacing", "SetFont",
     "SetTextColor", "SetFontObject", "GetStringWidth", "SetDrawLayer" })
@@ -282,6 +284,9 @@ function Widget:SetTextInsets() end
 -- Slider
 function Widget:SetOrientation() end
 function Widget:SetMinMaxValues(a, b) self.__min, self.__max = a, b end
+function Widget:SetStatusBarTexture(t) self.__barTex = t end
+function Widget:GetStatusBarTexture() return self.__barTex end
+function Widget:SetStatusBarColor(r, g, b, a) self.__barColor = { r, g, b, a } end
 function Widget:GetMinMaxValues() return self.__min or 0, self.__max or 0 end
 function Widget:SetValue(v) local old = self.__value; self.__value = v; if old ~= v then self:__fire("OnValueChanged", v) end end
 function Widget:GetValue() return self.__value or 0 end
@@ -383,6 +388,7 @@ function M.CreateFrame(kind, name, parent, template)
     elseif kind == "CheckButton" then allowed = merge(FRAME, BUTTON, CHECK)
     elseif kind == "EditBox" then allowed = merge(FRAME, EDIT)
     elseif kind == "Slider" then allowed = merge(FRAME, SLIDER)
+    elseif kind == "StatusBar" then allowed = merge(FRAME, STATUSBAR)
     elseif kind == "ScrollFrame" then allowed = merge(FRAME, SCROLL)
     elseif kind == "GameTooltip" then allowed = merge(FRAME, TOOLTIP)
     elseif kind == "Cooldown" then allowed = merge(FRAME, COOLDOWN)

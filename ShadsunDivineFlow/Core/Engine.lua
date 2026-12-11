@@ -45,14 +45,14 @@ end
 local function echoCount(buffs)
     for _, key in ipairs({ "unsealed", "echoCommand" }) do
         local ok, a = S.HasEffect(buffs, key)
-        if ok then return math.max(a.count or 0, 1), a.countHidden end
+        if ok then return math.max(a.count or 0, 1), a.countHidden, a.instance end
     end
     local cmdName = U.Norm(S.Name("command"))
     local cmdIcon = S.Icon("command")
     for _, b in ipairs(buffs) do
         if b.norm ~= cmdName and ((b.icon and b.icon == cmdIcon and (b.count or 0) > 0)
             or (b.norm and (b.norm:find("echo", 1, true) or b.norm:find("écho", 1, true)))) then
-            return math.max(b.count or 0, 1), b.countHidden
+            return math.max(b.count or 0, 1), b.countHidden, b.instance
         end
     end
     return 0, false
@@ -100,10 +100,21 @@ function E.Snapshot()
             st.sealLeft = b.expires - st.now
         end
     end
-    local hiddenCount
-    st.echo, hiddenCount = echoCount(buffs)
-    st.echoKnown = not hiddenCount
-    if hiddenCount then st.echo = 0 end
+    -- Échos : nombre lisible, sinon nombre suivi (journal de combat ou
+    -- événements d'aura), sinon inconnu (pas d'échange conseillé à l'aveugle).
+    -- Echoes: readable count, else tracked count, else unknown.
+    local n, hiddenCount, echoInst = echoCount(buffs)
+    if not hid.names and not hiddenCount then
+        st.echo, st.echoKnown, st.echoSource = n, true, "read"
+        if T and n == 0 then T.echo.inst, T.echo.count, T.echo.source = nil, 0, "read" end
+    else
+        local tc = T and T.EchoCount(st.now)
+        -- Écho visible mais d'une autre instance que celle suivie : inconnu
+        -- Visible echo from another instance than the tracked one: unknown
+        if tc and hiddenCount and echoInst and T.echo.inst ~= echoInst then tc = nil end
+        if tc then st.echo, st.echoKnown, st.echoSource = tc, true, T.echo.source
+        else st.echo, st.echoKnown, st.echoSource = 0, false, "unknown" end
+    end
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
     st.forbearance = S.HasEffect(pdebuffs, "forbearance") and true or false

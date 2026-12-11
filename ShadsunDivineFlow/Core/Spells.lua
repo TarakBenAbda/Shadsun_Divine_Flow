@@ -240,6 +240,7 @@ function S.Auras(unit, filter)
                 entry = {}
                 for k, v in pairs(known) do entry[k] = v end
                 entry.recalled = true
+                entry.instance = r.instance
                 -- Charges : lisibles à part ? sinon dernière valeur connue, marquée
                 -- Stacks: readable on their own? else last known value, flagged
                 if type(count) == "number" then entry.count = count else entry.countHidden = true end

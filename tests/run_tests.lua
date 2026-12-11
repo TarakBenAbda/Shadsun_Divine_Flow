@@ -498,6 +498,73 @@ do
     local rep2 = ns.Diag.Report()
     check("Diagnostic : valeurs cachées et suivi listés", rep2:find("noms d'auras true", 1, true) and rep2:find("Suivi : sceau", 1, true) ~= nil)
     check("Aucune erreur interne (combat, valeurs cachées)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+    -- Échos d'autorité (Courroux descellé) / Echoes of Command
+    local E2 = ns.Tracker
+    unit.target.classif = nil; auras.target.HARMFUL = {}
+    M.combat = false; bar:SetAttribute("page", 2); M.combat = true
+    local function echoAura() for _, a in ipairs(auras.player.HELPFUL) do if a.id == 1311999 then return a end end end
+    local function raw(a) local function h(v) if hide then return SECRET end return v end
+        return { name = h(a[1]), applications = h(a.count or 0), auraInstanceID = a.inst, spellId = h(a.id) } end
+    C_UnitAuras.GetPlayerAuraBySpellID = function(id) local a = echoAura(); if a and a.id == id then return raw(a) end end
+    C_UnitAuras.GetAuraDataBySpellName = function(_, name) local a = echoAura(); if a and a[1] == name then return raw(a) end end
+    C_UnitAuras.GetAuraApplicationDisplayCount = function(_, inst) local a = echoAura()
+        if a and a.inst == inst then if hide then return SECRET end return tostring(a.count) end end
+    hide, M.combat, M.inFight = false, false, false
+    ns.Tracker.cdStart = {}; cds = { ["Jugement"] = { M.time, 8 }, ["Frappe sacrée"] = { M.time, 6 } }
+    auras.player.HELPFUL = { { "Sceau d’autorité", inst = 201, dur = 30, exp = M.time + 25 },
+                             { "Écho d'autorité", inst = 202, id = 1311999, count = 2, dur = 15, exp = M.time + 14 } }
+    tick(ns)
+    local rb = slotOf(ns, "righteousness")
+    check("Échos lisibles : nombre affiché sur le bouton Piété, identifiant de l'écho appris",
+        ns.Bar.last.st.echo == 2 and rb.echoText.__text == "2" and ns.db.learned.echoId == 1311999, rb.echoText.__text)
+    -- Combat : nombre caché, suivi par les événements d'aura
+    hide, M.combat, M.inFight = true, true, true
+    auras.player.HELPFUL[2] = nil
+    M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { 202 } })
+    tick(ns)
+    check("Combat : écho consommé (instance disparue) → 0 charge", ns.Bar.last.st.echo == 0 and ns.Bar.last.st.echoKnown)
+    auras.player.HELPFUL[2] = { "Écho d'autorité", inst = 203, id = 1311999, count = 1, dur = 15, exp = M.time + 15 }
+    M.FireEvent("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 203 } } })
+    tick(ns)
+    check("Combat, nombre caché : nouvel écho retrouvé par son identifiant → 1 charge", ns.Bar.last.st.echo == 1
+        and ns.Bar.last.st.echoSource == "events", ns.Bar.last.st.echo)
+    for _ = 1, 3 do M.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 203 } }) end
+    tick(ns)
+    local big3 = false
+    for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "swap" then big3 = true end end
+    check("Combat, nombre caché : chaque mise à jour compte, plafond 3 → « passe en Piété »",
+        ns.Bar.last.st.echo == 3 and big3 and rb.echoText.__text == "3", ns.Bar.last.st.echo)
+    M.time = M.time + 16
+    tick(ns)
+    check("Échos expirés après 15 s sans coup → 0", ns.Bar.last.st.echo == 0)
+    -- Suivi impossible : le jeu affiche lui-même le nombre et le halo
+    E2.echo.source = "none"; E2.echo.count = 0
+    tick(ns)
+    check("Nombre illisible et non suivi : chiffre et halo de 3 charges passés au jeu sans lecture",
+        ns.Bar.last.st.echoKnown == false and rb.echoBar:IsShown() and rb.echoText.__text == SECRET)
+    -- Journal de combat lisible / readable combat log
+    _G.UnitGUID = function() return "Player-1" end
+    local clog = {}
+    _G.CombatLogGetCurrentEventInfo = function() return unpack(clog, 1, 16) end
+    clog = { 0, "SPELL_AURA_APPLIED_DOSE", false, "Player-1", "Aurelia", 0, 0, "Player-1", "Aurelia", 0, 0, 1311999, "Écho d'autorité", 2, "BUFF", 2 }
+    for f in pairs(M.allFrames) do end
+    M.FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+    tick(ns)
+    check("Journal de combat lisible : charges lues (2), source « journal »", E2.clog.state == "readable"
+        and ns.Bar.last.st.echo == 2 and ns.Bar.last.st.echoSource == "log", E2.clog.state)
+    clog = { 0, SECRET, false, SECRET, SECRET, 0, 0, SECRET, SECRET, 0, 0, SECRET, SECRET, 2, SECRET, SECRET }
+    M.FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+    check("Journal de combat caché : constaté, sans erreur", E2.clog.state == "secret" and E2.clog.secret == 1)
+    M.FireEvent("ADDON_ACTION_FORBIDDEN", "ShadsunDivineFlow", "RegisterEvent")
+    check("Journal de combat bloqué par le jeu : test désactivé pour la suite", ns.db.clogBlocked == true
+        and E2.clog.state == "blocked")
+    ns.db.clogBlocked = nil
+    local rep3 = ns.Diag.Report()
+    check("Diagnostic : journal de combat et échos listés", rep3:find("Journal de combat :", 1, true)
+        and rep3:find("Échos d'autorité :", 1, true) ~= nil)
+    check("Aucune erreur interne (échos)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+    _G.UnitGUID, _G.CombatLogGetCurrentEventInfo = nil, nil
+    E2.echo = { inst = nil, count = 0, at = 0, source = "none" }
     _G.GetSpellCooldown, _G.IsUsableSpell, _G.C_UnitAuras, _G.issecretvalue, _G.UnitAura = realCD, realUsable, nil, nil, realAura
     M.combat, M.inFight = false, false
     auras.target.HARMFUL = {}; unit.target.classif = nil; clearBuffs(); cds = {}
