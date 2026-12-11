@@ -384,7 +384,7 @@ function B.Build()
             -- L'erreur s'affiche aussi sur la barre, pour une capture d'écran
             -- The error is also shown on the bar, for a screenshot
             if B.frame and B.frame.infoText then
-                pcall(B.frame.infoText.SetText, B.frame.infoText, U.Color(U.colors.off, TR("Erreur interne : %s (/sdf diag)", tostring(err):sub(1, 90))))
+                pcall(B.frame.infoText.SetText, B.frame.infoText, U.Color(U.colors.off, TR("Erreur interne : %s (/sdf diag)", tostring(err):sub(1, 160))))
             end
         end
     end)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 – December 2026
+- Fixed: "Internal error: Engine.lua:26" in game, guidance blocked. The client returns secret values (health, some auras) that cannot be used in arithmetic. Every value read from the game is now checked: a secret value is ignored instead of blocking guidance.
+- Hidden target health: Hammer of Wrath is suggested only when the game makes it usable (target below 20 %).
+- Emergency bar: message when your own health is hidden by the game.
+
 ## 0.3.0 – December 2026
 - Fixed: guidance did not show in game (no highlighted button, empty text lines). Clearing cooldowns used a function missing from the client; each button is now handled separately and any error is shown on the bar (send it with /sdf diag).
 - Free resize: drag the bottom-right corner (out of combat, bar unlocked). Buttons, lists, text and utility bar adapt; size is saved. "Reset bar position" also restores the original size.

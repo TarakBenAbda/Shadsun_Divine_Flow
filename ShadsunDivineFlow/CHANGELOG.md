@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.3.1 – décembre 2026
+- Corrigé : « Erreur interne : Engine.lua:26 » en jeu, guidage bloqué. Le client renvoie des valeurs secrètes (vie, certaines auras) sur lesquelles aucun calcul n'est permis. Toutes les valeurs lues dans le jeu sont maintenant contrôlées : une valeur secrète est ignorée au lieu de bloquer le guidage.
+- Vie de la cible cachée : le Marteau de courroux est conseillé seulement quand le jeu le rend utilisable (cible sous 20 %).
+- Barre Urgence : message si ta propre vie est cachée par le jeu.
+
 ## 0.3.0 – décembre 2026
 - Corrigé : le guidage ne s'affichait pas en jeu (aucun bouton en surbrillance, lignes de texte vides). L'effacement des recharges utilisait une fonction absente du client ; chaque bouton est maintenant traité à part, et une erreur éventuelle s'affiche sur la barre (à envoyer avec /sdf diag).
 - Redimensionnement libre : tirer le coin en bas à droite (hors combat, barre déverrouillée). Boutons, listes, textes et barre utilitaire s'adaptent à la taille ; taille mémorisée. « Replacer la barre » rétablit aussi la taille d'origine.

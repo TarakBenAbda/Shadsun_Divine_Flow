@@ -121,10 +121,12 @@ end
 function S.RawCooldown(spell)
     if C_Spell and C_Spell.GetSpellCooldown then
         local ok, info = try(C_Spell.GetSpellCooldown, spell)
-        if ok and type(info) == "table" then return info.startTime or 0, info.duration or 0 end
+        if ok and type(info) == "table" then
+            return tonumber(U.Plain(info.startTime)) or 0, tonumber(U.Plain(info.duration)) or 0
+        end
     end
     local ok, start, duration = try(GetSpellCooldown, spell)
-    if ok and start then return start, duration or 0 end
+    if ok and start then return tonumber(U.Plain(start)) or 0, tonumber(U.Plain(duration)) or 0 end
     return 0, 0
 end
 
@@ -132,10 +134,10 @@ end
 function S.RawUsable(spell)
     if C_Spell and C_Spell.IsSpellUsable then
         local ok, usable, noMana = try(C_Spell.IsSpellUsable, spell)
-        if ok then return usable and true or false, noMana and true or false end
+        if ok then return U.Plain(usable) and true or false, U.Plain(noMana) and true or false end
     end
     local ok, usable, noMana = try(IsUsableSpell, spell)
-    if ok then return usable and true or false, noMana and true or false end
+    if ok then return U.Plain(usable) and true or false, U.Plain(noMana) and true or false end
     return true, false
 end
 
@@ -144,9 +146,11 @@ function S.RawInRange(spell, unit)
     local ok, r
     if C_Spell and C_Spell.IsSpellInRange then
         ok, r = try(C_Spell.IsSpellInRange, spell, unit or "target")
+        r = U.Plain(r)
         if ok then if r == nil then return nil end return (r == true or r == 1) end
     end
     ok, r = try(IsSpellInRange, spell, unit or "target")
+    r = U.Plain(r)
     if ok and r ~= nil then return r == 1 end
     return nil
 end
@@ -168,8 +172,12 @@ function S.Auras(unit, filter)
             local ok, n, ic, c, _, _, _, src, _, _, sid = try(UnitAura, unit, i, filter)
             if ok and n then name, icon, count, source, spellId = n, ic, c, src, sid end
         end
-        if not name then break end
-        out[#out + 1] = { name = name, norm = U.Norm(name), icon = icon, count = count or 0, source = source, spellId = spellId }
+        if name == nil then break end
+        -- Champs secrets (auras de la cible en combat) : ignorés / secret fields are ignored
+        name, icon, count, spellId = U.Plain(name), U.Plain(icon), U.Plain(count), U.Plain(spellId)
+        if type(name) == "string" then
+            out[#out + 1] = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(source), spellId = spellId }
+        end
     end
     return out
 end

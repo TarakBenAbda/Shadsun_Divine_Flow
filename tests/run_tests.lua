@@ -369,6 +369,31 @@ check("Guidage : grande icône du sort conseillé affichée", bar.nowIcon:IsShow
 check("Recharges effacées sans Cooldown:Clear() (absent du client)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 
+-- Valeurs secrètes du client (vie, auras de la cible) / client secret values
+local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
+_G.issecretvalue = function(v) return v == SECRET end
+local realUH, realAura = _G.UnitHealth, _G.UnitAura
+_G.UnitHealth = function() return SECRET end
+_G.UnitAura = function(n, i, f) if n == "target" and i == 1 then return SECRET, SECRET, SECRET end return realAura(n, i, f) end
+auras.target.HARMFUL = { { "x" } }
+bar:SetAttribute("page", 2)
+cds = {}
+unit.target = { exists = true, hostile = true, hp = 1, max = 3000 }
+local errBefore = ns.Diag.counters.errors
+clearBuffs(); buff("Sceau d’autorité")
+local okSecret = pcall(tick, ns)
+check("Valeurs secrètes (vie, auras) : aucune erreur, guidage affiché", okSecret and ns.Diag.counters.errors == errBefore
+    and nowKey(ns) == "judgement" and ns.Bar.last.st.t.hp == nil, ns.Diag.errors[#ns.Diag.errors] and ns.Diag.errors[#ns.Diag.errors].err)
+cds["Jugement"] = { M.time, 8 }
+tick(ns)
+check("Vie de la cible secrète : Marteau de courroux décidé par le jeu (sort utilisable)", nowKey(ns) == "wrath")
+usable["Marteau de courroux"] = false
+tick(ns)
+check("Vie de la cible secrète, Marteau inutilisable : pas de Marteau conseillé", nowKey(ns) ~= "wrath")
+usable["Marteau de courroux"] = nil
+_G.UnitHealth, _G.UnitAura, _G.issecretvalue = realUH, realAura, nil
+auras.target.HARMFUL = {}
+
 -- =============================================================================
 -- 5. Protection
 -- =============================================================================

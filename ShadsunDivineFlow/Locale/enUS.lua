@@ -233,6 +233,7 @@ ns.EN = {
     ["Urgence sous : "] = "Emergency below: ",
     ["Utilitaire %d"] = "Utility %d",
     ["Verrouiller la position"] = "Lock position",
+    ["Vie cachée par le jeu : surveille ta barre de vie"] = "Health hidden by the game: watch your health bar",
     ["Vie basse : Rempart de templier"] = "Low health: Templar's Bulwark",
     ["Vie basse : barre Urgence (Rempart de templier)"] = "Low health: Emergency bar (Templar's Bulwark)",
     ["Vindicte"] = "Retribution",

@@ -20,16 +20,21 @@ local SEALS = { "command", "righteousness", "crusader", "wisdom", "light", "just
 local AURAS = { "retAura", "devotion", "sanctity", "concentration" }
 local BLESSINGS = { "might", "bWisdom", "kings" }
 
+-- Pourcentage, ou nil si la valeur est secrète ou absente.
+-- Percentage, or nil when the value is secret or missing.
 local function pct(cur, max)
-    cur, max = tonumber(cur) or 0, tonumber(max) or 0
+    cur, max = tonumber(U.Plain(cur)), tonumber(U.Plain(max))
+    if not cur or not max then return nil end
     if max <= 0 then return 100 end
     return cur * 100 / max
 end
 
+-- Appel protégé ; les valeurs secrètes deviennent nil.
+-- Protected call; secret values become nil.
 local function safe(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, a, b = pcall(fn, ...)
-    if ok then return a, b end
+    if ok then return U.Plain(a), U.Plain(b) end
     return nil
 end
 
@@ -54,8 +59,17 @@ end
 -- -----------------------------------------------------------------------------
 function E.Snapshot()
     local st = { now = GetTime(), combat = (safe(UnitAffectingCombat, "player") and true) or InCombatLockdown() }
-    st.hp = pct(safe(UnitHealth, "player"), safe(UnitHealthMax, "player"))
-    st.mana = pct(safe(UnitPower, "player", 0), safe(UnitPowerMax, "player", 0))
+    -- Vie et mana : si le client les cache (valeur secrète), on suppose 100 %
+    -- et les règles qui en dépendent restent prudentes.
+    -- Health and mana: if hidden by the client, assume 100 %.
+    local hp = pct(safe(UnitHealth, "player"), safe(UnitHealthMax, "player"))
+    if hp == nil and UnitHealthPercent then
+        local v = tonumber(safe(UnitHealthPercent, "player"))
+        if v then hp = (v <= 1) and v * 100 or v end
+    end
+    local mana = pct(safe(UnitPower, "player", 0), safe(UnitPowerMax, "player", 0))
+    st.hpKnown, st.manaKnown = hp ~= nil, mana ~= nil
+    st.hp, st.mana = hp or 100, mana or 100
     local buffs = S.Auras("player", "HELPFUL")
     local pdebuffs = S.Auras("player", "HARMFUL")
     st.buffs = buffs
@@ -71,10 +85,14 @@ function E.Snapshot()
     st.blessing = false
     for _, k in ipairs(BLESSINGS) do if S.HasSpellAura(buffs, k, true) then st.blessing = true; break end end
 
-    local t = { exists = safe(UnitExists, "target") and true or false, hp = 100 }
+    local t = { exists = safe(UnitExists, "target") and true or false }
     if t.exists then
         local dead = safe(UnitIsDeadOrGhost, "target") or safe(UnitIsDead, "target")
         t.hostile = (not dead) and (safe(UnitCanAttack, "player", "target") and true or false)
+        -- Vie de la cible inconnue (secrète) : nil ; Marteau de courroux reste
+        -- alors décidé par le jeu (sort utilisable seulement sous 20 %).
+        -- Unknown (secret) target health: nil; Hammer of Wrath then relies on
+        -- the game's own usability check (usable below 20 % only).
         t.hp = pct(safe(UnitHealth, "target"), safe(UnitHealthMax, "target"))
         local class = safe(UnitClassification, "target") or "normal"
         local tmax, pmax = tonumber(safe(UnitHealthMax, "target")) or 0, tonumber(safe(UnitHealthMax, "player")) or 1

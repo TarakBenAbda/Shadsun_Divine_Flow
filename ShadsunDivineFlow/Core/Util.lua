@@ -51,3 +51,16 @@ function U.ShortKey(key)
     s = s:gsub("SPACE", "Esp")
     return s
 end
+
+-- Valeur utilisable ou nil : le client renvoie parfois des « valeurs secrètes »
+-- (vie, auras de la cible…) sur lesquelles aucun calcul ni comparaison n'est permis.
+-- Usable value or nil: the client may return "secret values" (health, target
+-- auras…) that cannot be compared or used in arithmetic.
+function U.Plain(v)
+    if v == nil then return nil end
+    if issecretvalue then
+        local ok, secret = pcall(issecretvalue, v)
+        if not ok or secret then return nil end
+    end
+    return v
+end

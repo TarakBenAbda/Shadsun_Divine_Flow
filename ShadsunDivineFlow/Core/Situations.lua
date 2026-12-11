@@ -79,7 +79,7 @@ SIT.LIST = {
             { "judgement", function(st) return crusaderPhase(st) and st.seal == "crusader" end, "Juge le Croisé : la cible prend plus de dégâts sacrés" },
             { "command", function(st) return not crusaderPhase(st) and needCommand(st) end, "Remets le Sceau d'autorité", solo = true },
             { "judgement", function(st) return st.seal ~= nil and not crusaderPhase(st) end, "Jugement dès qu'il est prêt" },
-            { "wrath", function(st) return st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
+            { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
             { "strike", nil, "Frappe sacrée : rafraîchit tes Jugements" },
             SWAP,
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme" },
@@ -93,7 +93,7 @@ SIT.LIST = {
         rules = {
             { "command", needCommand, "Remets le Sceau d'autorité", solo = true },
             { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt" },
-            { "wrath", function(st) return st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
+            { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
             { "strike", nil, "Frappe sacrée : rafraîchit tes Jugements" },
             SWAP,
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme" },
@@ -108,7 +108,7 @@ SIT.LIST = {
             { "command", needCommand, "Remets le Sceau d'autorité", solo = true },
             { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt" },
             { "consecration", consecOK, "Consécration sous le groupe" },
-            { "wrath", function(st) return st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
+            { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
             { "strike", nil, "Frappe sacrée : rafraîchit tes Jugements" },
             SWAP,
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme" },
@@ -128,7 +128,7 @@ SIT.LIST = {
             { "justice", function(st) return st.seal == "command" and not st.t.stunned and st.judgementSoon end, "Étourdis, puis juge" },
             { "repentance", function(st) return st.seal == "command" and not st.t.stunned and st.judgementSoon and st.t.humanoid end, "Repentir (humanoïde), puis juge" },
             { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt" },
-            { "wrath", function(st) return st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
+            { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
             { "strike", nil, "Frappe sacrée : rafraîchit tes Jugements" },
             SWAP,
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme" },
@@ -149,7 +149,7 @@ SIT.LIST = {
             { "holyShield", nil, "Bouclier sacré : garde-le actif" },
             { "strike", nil, "Frappe sacrée : vise deux Frappes par Bouclier" },
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme" },
-            { "wrath", function(st) return st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
+            { "wrath", function(st) return st.t.hp == nil or st.t.hp < 20 end, "Cible sous 20 % : Marteau de courroux" },
         },
         alerts = protAlerts,
     },
@@ -203,7 +203,10 @@ SIT.LIST = {
             { "flash", function(st) return lowHP(st) and not st.combat end, "Hors combat : Éclair lumineux", solo = true },
         },
         idle = "Aucune urgence : vie au-dessus du seuil",
-        alerts = protAlerts,
+        alerts = function(st, out)
+            if not st.hpKnown then out[#out + 1] = { "Vie cachée par le jeu : surveille ta barre de vie" } end
+            protAlerts(st, out)
+        end,
     },
 }
 
