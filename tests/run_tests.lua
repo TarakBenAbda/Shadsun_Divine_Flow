@@ -528,7 +528,8 @@ do
     tick(ns)
     check("Combat, nombre caché : nouvel écho retrouvé par son identifiant → 1 charge", ns.Bar.last.st.echo == 1
         and ns.Bar.last.st.echoSource == "events", ns.Bar.last.st.echo)
-    for _ = 1, 3 do M.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 203 } }) end
+    -- isFullUpdate caché en combat (vu en jeu) : ignoré, pas d'erreur
+    for _ = 1, 3 do M.FireEvent("UNIT_AURA", "player", { isFullUpdate = SECRET, updatedAuraInstanceIDs = { 203 } }) end
     tick(ns)
     local big3 = false
     for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "swap" then big3 = true end end
@@ -542,28 +543,12 @@ do
     tick(ns)
     check("Nombre illisible et non suivi : chiffre et halo de 3 charges passés au jeu sans lecture",
         ns.Bar.last.st.echoKnown == false and rb.echoBar:IsShown() and rb.echoText.__text == SECRET)
-    -- Journal de combat lisible / readable combat log
-    _G.UnitGUID = function() return "Player-1" end
-    local clog = {}
-    _G.CombatLogGetCurrentEventInfo = function() return unpack(clog, 1, 16) end
-    clog = { 0, "SPELL_AURA_APPLIED_DOSE", false, "Player-1", "Aurelia", 0, 0, "Player-1", "Aurelia", 0, 0, 1311999, "Écho d'autorité", 2, "BUFF", 2 }
-    for f in pairs(M.allFrames) do end
-    M.FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
-    tick(ns)
-    check("Journal de combat lisible : charges lues (2), source « journal »", E2.clog.state == "readable"
-        and ns.Bar.last.st.echo == 2 and ns.Bar.last.st.echoSource == "log", E2.clog.state)
-    clog = { 0, SECRET, false, SECRET, SECRET, 0, 0, SECRET, SECRET, 0, 0, SECRET, SECRET, 2, SECRET, SECRET }
-    M.FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
-    check("Journal de combat caché : constaté, sans erreur", E2.clog.state == "secret" and E2.clog.secret == 1)
-    M.FireEvent("ADDON_ACTION_FORBIDDEN", "ShadsunDivineFlow", "RegisterEvent")
-    check("Journal de combat bloqué par le jeu : test désactivé pour la suite", ns.db.clogBlocked == true
-        and E2.clog.state == "blocked")
-    ns.db.clogBlocked = nil
     local rep3 = ns.Diag.Report()
-    check("Diagnostic : journal de combat et échos listés", rep3:find("Journal de combat :", 1, true)
-        and rep3:find("Échos d'autorité :", 1, true) ~= nil)
+    check("Diagnostic : échos listés, plus de test du journal de combat (bloqué par le jeu)",
+        rep3:find("Échos d'autorité :", 1, true) ~= nil and not rep3:find("Journal de combat", 1, true))
+    check("Aucun abonnement au journal de combat (fenêtre « action bloquée » du jeu)",
+        ns.Tracker.StartCombatLogProbe == nil and ns.Tracker.clog == nil)
     check("Aucune erreur interne (échos)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
-    _G.UnitGUID, _G.CombatLogGetCurrentEventInfo = nil, nil
     E2.echo = { inst = nil, count = 0, at = 0, source = "none" }
     _G.GetSpellCooldown, _G.IsUsableSpell, _G.C_UnitAuras, _G.issecretvalue, _G.UnitAura = realCD, realUsable, nil, nil, realAura
     M.combat, M.inFight = false, false

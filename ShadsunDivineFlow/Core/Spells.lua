@@ -251,6 +251,7 @@ function S.Auras(unit, filter)
     if mine then T.EndScan(seen) end
     S.hidden[unit .. (filter or "HELPFUL")] = hidden
     if hidden.names and T then T.hidden.auras = true end
+    if hidden.counts and T then T.hidden.counts = true end
     return out
 end
 

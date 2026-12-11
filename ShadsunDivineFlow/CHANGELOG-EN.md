@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.9 – December 2026
+- Fixed: repeated error "isFullUpdate (a secret boolean value)" on every buff change in combat. The client hides this field too; it is now read safely. The Unsealed Wrath stack counter finally works in combat.
+- Removed: the combat log probe. On WoW Forever the client blocks it (popup "has been blocked from an action only available to the Blizzard UI" at login) and sends no events. The popup no longer appears.
+- /sdf diag: also shows whether the stack count is hidden in combat.
+
 ## 0.3.8 – December 2026
 - Unsealed Wrath stacks (Echoes of Command) counted in combat although the client hides the number:
   - the echo is found by its spell ID, learned out of combat the first time you have it;

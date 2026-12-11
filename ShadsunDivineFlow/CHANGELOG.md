@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.3.9 – décembre 2026
+- Corrigé : erreur répétée « isFullUpdate (a secret boolean value) » à chaque changement de buff en combat. Le jeu cache aussi ce champ ; il est maintenant lu prudemment. Le compteur de charges de Courroux descellé fonctionne enfin en combat.
+- Retiré : le test du journal de combat. Sur WoW Forever, le jeu le bloque (fenêtre « has been blocked from an action only available to the Blizzard UI » à l'ouverture) et n'envoie aucun événement. La fenêtre n'apparaît plus.
+- /sdf diag : indique aussi si le nombre de charges est caché en combat.
+
 ## 0.3.8 – décembre 2026
 - Charges de Courroux descellé (échos d'autorité) comptées en combat, alors que le jeu cache leur nombre :
   - l'écho est retrouvé par son identifiant, appris hors combat la première fois que tu l'as ;

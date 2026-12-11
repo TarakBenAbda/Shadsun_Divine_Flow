@@ -236,14 +236,14 @@ end
 -- d'autorité ajoute une charge (15 s, 3 au plus) ; un coup sous un autre sceau
 -- les consomme toutes. En combat, le nombre est caché ; on le reconstitue :
 --   1. nombre lisible (hors combat, ou client qui ne le cache pas) ;
---   2. journal de combat, s'il est lisible (testé à la connexion) ;
---   3. événements UNIT_AURA : l'instance de l'écho est retrouvée par
+--   (le journal de combat est bloqué par le jeu sur WoW Forever : vu en jeu, 0.3.8)
+--   2. événements UNIT_AURA : l'instance de l'écho est retrouvée par
 --      l'identifiant du sort (appris hors combat) ou par son nom, puis chaque
 --      mise à jour de cette instance compte pour une charge (plafond 3) ;
 --      sa disparition remet à zéro.
 -- Echoes of Command (Unsealed Wrath): each melee hit under Seal of Command
 -- adds a stack (15 s, max 3); a hit under another seal consumes them. Hidden
--- in combat; rebuilt from plain count, combat log, or UNIT_AURA updates of the
+-- in combat; rebuilt from plain count or UNIT_AURA updates of the
 -- echo instance (+1 per update, capped at 3; removal resets).
 -- -----------------------------------------------------------------------------
 T.echo = { inst = nil, count = 0, at = 0, source = "none" }
@@ -311,37 +311,63 @@ local function plainCount(a)
     return type(c) == "number" and c or nil
 end
 
+-- Lecture prudente d'un champ de l'événement : en combat, certains champs
+-- sont cachés (isFullUpdate, vu en jeu en 0.3.8) ; tout test direct
+-- échouerait. Valeur cachée ou illisible → nil.
+-- Careful field read: some event fields are secret in combat → nil.
+local function field(t, k)
+    if type(t) ~= "table" then return nil end
+    local ok, v = pcall(function() return t[k] end)
+    if not ok then return nil end
+    return U.Plain(v)
+end
+
+local function idsOf(list)
+    local out = {}
+    if type(list) ~= "table" then return out end
+    pcall(function()
+        for _, x in ipairs(list) do
+            local v = U.Plain(type(x) == "table" and field(x, "auraInstanceID") or x)
+            if v ~= nil then out[#out + 1] = v end
+        end
+    end)
+    return out
+end
+
+local function has(ids, v)
+    for _, x in ipairs(ids) do if x == v then return true end end
+    return false
+end
+
+local function resync(e, now)
+    local inst, a = T.FindEcho()
+    if inst then
+        e.inst, e.at = inst, now
+        local c = plainCount(a)
+        if c then e.count, e.source = c, "read" end
+    else
+        e.inst, e.count = nil, 0
+    end
+end
+
 function T.OnUnitAura(unitTarget, info)
-    if unitTarget ~= "player" then return end
+    if U.Plain(unitTarget) ~= "player" then return end
     local e = T.echo
     local now = GetTime()
-    if type(info) ~= "table" or info.isFullUpdate then
+    if type(info) ~= "table" or field(info, "isFullUpdate") == true then return resync(e, now) end
+    local removed = idsOf(field(info, "removedAuraInstanceIDs"))
+    local added = idsOf(field(info, "addedAuras"))
+    local updated = idsOf(field(info, "updatedAuraInstanceIDs"))
+    if e.inst and has(removed, e.inst) then e.inst, e.count, e.at = nil, 0, now end
+    if #added > 0 then
         local inst, a = T.FindEcho()
-        if inst then
-            e.inst = inst
+        if inst and has(added, inst) then
             local c = plainCount(a)
-            if c then e.count, e.source = c, "read" end
-            e.at = now
-        else
-            e.inst, e.count = nil, 0
-        end
-        return
-    end
-    if e.inst and contains(info.removedAuraInstanceIDs, e.inst) then
-        e.inst, e.count, e.at = nil, 0, now
-    end
-    if type(info.addedAuras) == "table" and #info.addedAuras > 0 then
-        local inst, a = T.FindEcho()
-        for _, added in ipairs(info.addedAuras) do
-            local id = U.Plain(added.auraInstanceID)
-            if id and id == inst then
-                e.inst, e.at = id, now
-                e.count = plainCount(a) or 1
-                e.source = plainCount(a) and "read" or "events"
-            end
+            e.inst, e.at = inst, now
+            e.count, e.source = c or 1, c and "read" or "events"
         end
     end
-    if e.inst and contains(info.updatedAuraInstanceIDs, e.inst) then
+    if e.inst and has(updated, e.inst) then
         local _, a = T.FindEcho()
         local c = plainCount(a)
         if c then e.count, e.source = c, "read"
@@ -357,60 +383,6 @@ function T.EchoCount(now)
     if e.count > 0 and now - e.at > T.ECHO_DUR + 0.5 then e.count, e.inst = 0, nil end
     if e.source == "none" then return nil end
     return e.count
-end
-
--- -----------------------------------------------------------------------------
--- Journal de combat (test) : lisible par les add-ons sur ce client ?
--- Sur un client de type Midnight, il est fermé ou caché. Si le jeu bloque
--- l'abonnement, le test est désactivé pour ce personnage (message unique).
--- Combat log probe: readable by add-ons on this client? Disabled for good if
--- the client forbids it.
--- -----------------------------------------------------------------------------
-T.clog = { state = "untested", events = 0, plain = 0, secret = 0 }
-
-local function isSecretV(v) return issecretvalue ~= nil and v ~= nil and issecretvalue(v) end
-
-function T.OnCombatLog()
-    local c = T.clog
-    c.events = c.events + 1
-    if not CombatLogGetCurrentEventInfo then c.state = "nofunc"; return end
-    local ok, _, sub, _, srcGUID, _, _, _, _, _, _, _, _, spellName, _, _, amount = pcall(CombatLogGetCurrentEventInfo)
-    if not ok then c.state = "readerror"; return end
-    if isSecretV(sub) or isSecretV(srcGUID) or isSecretV(spellName) then
-        c.secret = c.secret + 1; c.state = "secret"; return
-    end
-    c.plain = c.plain + 1
-    c.state = "readable"
-    local me = UnitGUID and U.Plain(UnitGUID("player"))
-    if srcGUID ~= me or not T.IsEchoName(spellName) then return end
-    local e = T.echo
-    if sub == "SPELL_AURA_APPLIED" then e.count, e.source, e.at = 1, "log", GetTime()
-    elseif sub == "SPELL_AURA_APPLIED_DOSE" then
-        e.count = math.min(T.ECHO_MAX, tonumber(U.Plain(amount)) or (e.count + 1)); e.source, e.at = "log", GetTime()
-    elseif sub == "SPELL_AURA_REFRESH" then e.at = GetTime()
-    elseif sub == "SPELL_AURA_REMOVED" then e.count, e.inst, e.source, e.at = 0, nil, "log", GetTime() end
-end
-
-function T.StartCombatLogProbe()
-    local db = ns.db
-    if db and db.clogBlocked then T.clog.state = "blocked"; return end
-    local f = CreateFrame("Frame")
-    T.clogFrame = f
-    f:SetScript("OnEvent", function(_, event, a1)
-        if event == "ADDON_ACTION_FORBIDDEN" then
-            if a1 == "ShadsunDivineFlow" then
-                T.clog.state = "blocked"
-                if ns.db then ns.db.clogBlocked = true end
-                pcall(f.UnregisterAllEvents, f)
-            end
-            return
-        end
-        local ok, err = pcall(T.OnCombatLog)
-        if not ok and ns.Diag then ns.Diag.Error("journal de combat", err) end
-    end)
-    pcall(f.RegisterEvent, f, "ADDON_ACTION_FORBIDDEN")
-    local ok = pcall(f.RegisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED")
-    T.clog.state = ok and "subscribed" or "refused"
 end
 
 -- -----------------------------------------------------------------------------
@@ -439,6 +411,4 @@ ns.OnLogin(function()
     ns.RegisterEvent("PLAYER_TARGET_CHANGED", function() wipe(T.debuff) end)
     ns.RegisterEvent("PLAYER_DEAD", function() T.seal, T.sealExp, T.sealInst = nil, nil, nil end)
     ns.RegisterEvent("UNIT_AURA", function(_, ...) T.OnUnitAura(...) end)
-    local _, class = UnitClass("player")
-    if class == "PALADIN" then T.StartCombatLogProbe() end
 end)
