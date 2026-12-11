@@ -154,9 +154,9 @@ local function buildGeneral(page)
     local reset = W.Button(page, "Replacer la barre", 160, 22, function()
         if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille d'origine.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
     end, "Remet la barre à sa place et à sa taille d'origine.")
-    reset:SetPoint("TOPLEFT", col2 + 2, -172)
-    check(page, "Couleurs aussi sur mes barres du jeu", "gameBars", col2, -198,
-        "Vert, bleu, orange et rouge aussi sur tes propres barres d'action, là où tu as placé les mêmes sorts.", function()
+    reset:SetPoint("TOPLEFT", col2 + 2, -198)
+    check(page, "Couleurs aussi sur mes barres du jeu", "gameBars", col2, -172,
+        "Vert, bleu, orange et rouge aussi sur tes propres barres d'action, là où tu as placé les mêmes sorts. Fonctionne aussi quand la barre Divine Flow est masquée.", function()
             if ns.GameBars then ns.GameBars.Refresh() end
         end)
     local vis = W.Select(page, half, "Affichage : ", UI.VIS_OPTIONS, function() return ns.db.visMode end, function(v)

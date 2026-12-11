@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.4.5 – décembre 2026
+- Couleurs sur tes barres du jeu même quand la barre Divine Flow est masquée : le guidage continue de tourner pour elles tant que l'option est cochée. Décochée et barre masquée, l'add-on ne calcule plus rien.
+- Onglet Général : « Replacer la barre » passe en fin de colonne, après les cases à cocher.
+
 ## 0.4.4 – décembre 2026
 - Nouveau : les mêmes couleurs sur tes propres barres d'action (vert = conseillé, bleu = suivant, orange = à surveiller, rouge = bénédiction, aura ou Épuration qui manque), là où tu as placé les mêmes sorts. Barres de Blizzard, Bartender4, Dominos et ElvUI. Un cadre coloré est posé par-dessus le bouton sans y toucher. Option « Couleurs aussi sur mes barres du jeu » (onglet Général).
 - Nouveau : affichage de la barre « Toujours » ou « Seulement en combat » (onglet Général). En combat seulement, c'est le jeu lui-même qui la fait apparaître au début du combat.

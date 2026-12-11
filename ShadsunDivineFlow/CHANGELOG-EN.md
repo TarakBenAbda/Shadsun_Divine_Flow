@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5 – December 2026
+- Colours on your game bars even when the Divine Flow bar is hidden: guidance keeps running for them while the option is on. Off and bar hidden, the add-on computes nothing.
+- General tab: "Reset the bar" moves to the end of the column, after the checkboxes.
+
 ## 0.4.4 – December 2026
 - New: the same colours on your own action bars (green = suggested, blue = next, orange = to watch, red = missing blessing, aura or Cleanse), where you placed the same spells. Blizzard bars, Bartender4, Dominos and ElvUI. A coloured frame is laid over the button without touching it. Option "Colours on my game bars too" (General tab).
 - New: bar display "Always" or "Combat only" (General tab). In combat-only mode, the game itself shows it when a fight starts.

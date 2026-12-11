@@ -1045,14 +1045,40 @@ local function tint(b, key, hostile)
     else b.icon:SetVertexColor(1, 1, 1) end
 end
 
+-- Couleurs des barres du jeu / game-bar colours
+local function paintGameBars(now, nxt, watch, need, pulse)
+    if not ns.GameBars then return end
+    local colors = {}
+    for k in pairs(need or {}) do colors[k] = { RED[1], RED[2], RED[3], pulse } end
+    if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
+    if nxt and ns.db.showNext then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
+    if now then colors[now[1]] = { GREEN[1], GREEN[2], GREEN[3], pulse } end
+    local okG, errG = pcall(ns.GameBars.Paint, colors)
+    if not okG then ns.Diag.Error("barres du jeu", errG) end
+end
+
 function B.Update()
     local bar = B.frame
-    if not bar or not bar:IsShown() or B.page < 1 then return end
+    if not bar or B.page < 1 then return end
+    -- Barre masquée : le guidage tourne quand même pour les couleurs des
+    -- barres du jeu (si l'option est active) / hidden bar: guidance still
+    -- runs for the game-bar colours
+    local visible = bar:IsShown()
+    if not visible and not ns.db.gameBars then
+        if ns.GameBars then pcall(ns.GameBars.Paint, nil) end
+        return
+    end
     local st = E.Snapshot()
     local sit = SIT.Get(B.page)
     local now, nxt, alerts = E.Evaluate(sit, st)
     B.last = { now = now, next = nxt, alerts = alerts, st = st }
     local pulse = 0.55 + 0.45 * math.abs(math.sin(st.now * 4))
+    if not visible then
+        local watchH
+        for _, a in ipairs(alerts) do if a.watch then watchH = a; break end end
+        paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse)
+        return
+    end
     -- Étape « à surveiller » : bouton concerné encadré en orange
     -- Watch step: the related button gets an orange outline
     local watch
@@ -1160,15 +1186,7 @@ function B.Update()
         end
     end
     -- Mêmes couleurs sur les barres d'action du jeu / same colours on the game bars
-    if ns.GameBars then
-        local colors = {}
-        for k in pairs(need) do colors[k] = { RED[1], RED[2], RED[3], pulse } end
-        if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
-        if nxt and ns.db.showNext then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
-        if now then colors[now[1]] = { GREEN[1], GREEN[2], GREEN[3], pulse } end
-        local okG, errG = pcall(ns.GameBars.Paint, colors)
-        if not okG then ns.Diag.Error("barres du jeu", errG) end
-    end
+    paintGameBars(now, nxt, watch, need, pulse)
 end
 
 -- -----------------------------------------------------------------------------

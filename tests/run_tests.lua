@@ -460,6 +460,15 @@ local ov = ns.GameBars.overlays[ab1]
 check("Barres du jeu : le bouton qui contient le sort conseillé est encadré en vert, les autres non",
     ov and ov:IsShown() and ov.__backdropBorder == nil and ov.__border and ov.__border[2] == 1
     and not (ns.GameBars.overlays[ab2] and ns.GameBars.overlays[ab2]:IsShown()), ov and ov.__border and table.concat(ov.__border, ","))
+ns.Bar.SetShown(false)
+ov:Hide()
+tick(ns)
+check("Barres du jeu : couleurs gardées même quand la barre Divine Flow est masquée", not barF:IsShown() and ov:IsShown())
+ns.db.gameBars = false
+tick(ns)
+check("Barres du jeu : option désactivée (barre masquée) → plus aucun cadre", not ov:IsShown())
+ns.db.gameBars = true
+ns.Bar.SetShown(true)
 ns.db.gameBars = false
 tick(ns)
 check("Barres du jeu : option désactivée → plus aucun cadre", not ov:IsShown())
