@@ -417,6 +417,93 @@ usable["Marteau de courroux"] = nil
 _G.UnitHealth, _G.UnitAura, _G.issecretvalue = realUH, realAura, nil
 auras.target.HARMFUL = {}
 
+-- Combat : le jeu cache noms, charges et durées des auras, recharges et
+-- utilisabilité (valeurs secrètes). Suivi par instance et par sorts lancés.
+-- Combat: client hides aura fields, cooldowns, usability. Tracking fallback.
+do
+    local realCD, realUsable = _G.GetSpellCooldown, _G.IsUsableSpell
+    local hide = false
+    _G.issecretvalue = function(v) return v == SECRET end
+    _G.C_UnitAuras = { GetAuraDataByIndex = function(n, i, filter)
+        local list = auras[n] and auras[n][filter or "HELPFUL"] or {}
+        local a = list[i]
+        if not a then return nil end
+        local function h(v) if hide then return SECRET end return v end
+        return { name = h(a[1]), icon = h(a.icon or NAME_ICON[a[1]] or 134400), applications = h(a.count or 0),
+                 sourceUnit = "player", spellId = h(a.id), duration = h(a.dur or 0), expirationTime = h(a.exp or 0),
+                 auraInstanceID = a.inst }
+    end }
+    _G.GetSpellCooldown = function(s2) if hide then return SECRET, SECRET, 1 end return realCD(s2) end
+    _G.IsUsableSpell = function(s2) if hide then return SECRET, SECRET end return realUsable(s2) end
+    local function cast(id) M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", id) end
+    bar:SetAttribute("page", 2)
+    cds = {}
+    unit.target = { exists = true, hostile = true, hp = 3000, max = 3000 }
+    clearBuffs()
+    buff("Sceau d’autorité", { inst = 101, dur = 30, exp = M.time + 20 })
+    buff("Bénédiction de puissance", { inst = 102, dur = 300, exp = M.time + 250 })
+    buff("Courroux descellé", { inst = 105, count = 1, dur = 20, exp = M.time + 15 })
+    tick(ns)
+    check("Hors combat : sceau lu en clair, durée de 30 s apprise", ns.Bar.last.st.seal == "command"
+        and ns.Tracker.Duration("command") == 30 and ns.Bar.last.st.echoKnown == true)
+    hide, M.combat, M.inFight = true, true, true
+    tick(ns)
+    local st = ns.Bar.last.st
+    check("Combat, noms cachés : sceau reconnu par son numéro d'instance (pas de « Remets le sceau »)",
+        st.seal == "command" and st.hidden.auras and nowKey(ns) == "judgement", tostring(st.seal) .. " / " .. tostring(nowKey(ns)))
+    check("Combat, noms cachés : bénédiction toujours vue (pas de repère rouge)", st.blessing == true)
+    check("Combat, charges cachées : échange de sceaux non conseillé à l'aveugle, rappel affiché",
+        st.echoKnown == false and st.echo == 0 and (ns.Bar.last.alerts[1] or {})[1] ~= nil)
+    cast(20271)
+    tick(ns)
+    local jb2 = slotOf(ns, "judgement")
+    check("Combat, recharges cachées : Jugement suivi après lancement (pas reconseillé, minuteur affiché)",
+        nowKey(ns) ~= "judgement" and jb2.cdText.__text ~= "" and ns.Bar.last.st.hidden.cooldowns, jb2.cdText.__text)
+    check("Combat, utilisabilité cachée : la Frappe sacrée reste conseillée", nowKey(ns) == "strike", nowKey(ns))
+    -- Clic sur la Frappe, identifiant du sort caché : suivi par le clic
+    slotOf(ns, "strike"):Click("LeftButton")
+    cast(SECRET)
+    tick(ns)
+    check("Combat, sort lancé caché : recharge suivie grâce au clic sur la barre", ns.Tracker.Remaining("strike") > 0
+        and nowKey(ns) ~= "strike", nowKey(ns))
+    -- Le sceau expire : instance disparue, sceau à remettre
+    table.remove(auras.player.HELPFUL, 1)
+    tick(ns)
+    check("Combat : sceau disparu → « Remets le Sceau d'autorité »", ns.Bar.last.st.seal == nil and nowKey(ns) == "command", nowKey(ns))
+    cast(20375)
+    table.insert(auras.player.HELPFUL, { "Sceau d’autorité", inst = 103, dur = 30, exp = M.time + 30 })
+    tick(ns)
+    local sc2 = slotOf(ns, "command")
+    check("Combat : sceau relancé reconnu (nouvelle instance associée au lancement) et minuteur de 30 s",
+        ns.Bar.last.st.seal == "command" and nowKey(ns) ~= "command" and sc2.cdText.__text == "30" and sc2.gauge:IsShown(), sc2.cdText.__text)
+    M.time = M.time + 28
+    tick(ns)
+    check("Sceau à moins de 3 s de la fin : à remettre", nowKey(ns) == "command", nowKey(ns))
+    -- Aucune aura lisible du tout : sceau suivi par le seul lancement
+    auras.player.HELPFUL = { { "Inconnu", inst = 900 } }
+    ns.Tracker.prev[900] = true
+    cast(20375)
+    tick(ns)
+    check("Combat, aucune aura reconnue : sceau suivi d'après le lancement", ns.Bar.last.st.seal == "command" and nowKey(ns) ~= "command")
+    -- Croisé jugé sur un élite : debuff suivi
+    M.combat = false; bar:SetAttribute("page", 1); M.combat = true
+    unit.target.classif = "elite"
+    auras.target.HARMFUL = { { "Jugement du Croisé" } }
+    _G.UnitAura = function(n, i, f) if n == "target" and i == 1 then return SECRET, SECRET, SECRET end return realAura(n, i, f) end
+    cast(21082); M.time = M.time + 2; cds = {}; ns.Tracker.cdStart = {}
+    cast(20271)
+    tick(ns)
+    check("Combat, debuffs de la cible cachés : Croisé jugé suivi (on passe à l'Autorité)", ns.Bar.last.st.t.jotc == true
+        and nowKey(ns) == "command", nowKey(ns))
+    local rep2 = ns.Diag.Report()
+    check("Diagnostic : valeurs cachées et suivi listés", rep2:find("noms d'auras true", 1, true) and rep2:find("Suivi : sceau", 1, true) ~= nil)
+    check("Aucune erreur interne (combat, valeurs cachées)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+    _G.GetSpellCooldown, _G.IsUsableSpell, _G.C_UnitAuras, _G.issecretvalue, _G.UnitAura = realCD, realUsable, nil, nil, realAura
+    M.combat, M.inFight = false, false
+    auras.target.HARMFUL = {}; unit.target.classif = nil; clearBuffs(); cds = {}
+    ns.Tracker.cdStart = {}; ns.Tracker.seal = nil; ns.Tracker.inst = {}; ns.Tracker.prev = {}; ns.Tracker.debuff = {}
+end
+
 -- =============================================================================
 -- 5. Protection
 -- =============================================================================

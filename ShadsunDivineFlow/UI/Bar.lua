@@ -204,6 +204,14 @@ local function makeButton(name, parent, size, isUtil)
     hl:SetColorTexture(1, 1, 1, 0.15)
     b:SetScript("OnEnter", showTip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Clic mémorisé : secours si le jeu cache l'identifiant du sort lancé
+    -- Click remembered: fallback if the client hides the cast spell ID
+    b:HookScript("PostClick", function(self)
+        local T = ns.Tracker
+        if not T then return end
+        local key = T.KeyOfName(U.Plain(self:GetAttribute("spell"))) or self.spellKey
+        if key then T.Attempt(key) end
+    end)
     b:SetAttribute("type", nil)
     return b
 end
@@ -769,7 +777,9 @@ function B.ShowBig(msg, key)
 end
 
 local function updateCooldown(b, key)
-    local start, dur = S.RawCooldown(S.Name(key))
+    -- Recharge lue, ou suivie quand le jeu la cache en combat
+    -- Cooldown read, or tracked when hidden in combat
+    local start, dur = S.CooldownInfo(key)
     if start ~= b.cdStart or dur ~= b.cdDur then
         b.cdStart, b.cdDur = start, dur
         -- SetCooldown(0, 0) efface la recharge sur tous les clients (Clear() n'existe pas partout)

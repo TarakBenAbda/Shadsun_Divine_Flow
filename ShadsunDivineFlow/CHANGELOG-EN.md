@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7 – December 2026
+- Fixed: in combat the client hides buff names, stacks and durations and spell cooldowns. The add-on lost your seal ("Reapply Seal of Command" while it was up) and thought every spell was ready. State is now tracked another way:
+  - buffs read out of combat stay recognised in combat by their instance ID, which is never hidden;
+  - your own casts (spell ID visible in combat, otherwise the bar button clicked): active seal and its duration (Judgement no longer consumes the seal in Forever), cooldowns, judged Crusader or Wisdom, stuns;
+  - cooldowns and durations read out of combat are saved per character, with the game's base cooldown as fallback.
+- Seal with less than 3 s left: suggested again.
+- Unsealed Wrath stacks hidden in combat: the swap to Righteousness is no longer suggested blindly; a reminder is shown ("at 3, switch to Righteousness").
+- /sdf diag: hidden values seen, tracked seal, last tracked casts, learned cooldowns.
+
 ## 0.3.6 – December 2026
 - Timers: minutes are shown without "m" ("13" instead of "13m"), like other in-game timers; "h" stays for hours.
 

@@ -38,20 +38,24 @@ local function safe(fn, ...)
     return nil
 end
 
--- Échos d'autorité (Courroux descellé) : par nom, sinon par icône du sceau.
--- Echoes of Command: by name, else by the seal's icon.
+-- Charges de Courroux descellé (échos d'autorité) : par nom, sinon par icône
+-- du sceau. Renvoie le nombre et vrai s'il est caché par le jeu (combat).
+-- Unsealed Wrath stacks (echoes): by name, else by the seal's icon.
+-- Returns the count and true when hidden by the client.
 local function echoCount(buffs)
-    local ok, a = S.HasEffect(buffs, "echoCommand")
-    if ok then return math.max(a.count or 0, 1) end
+    for _, key in ipairs({ "unsealed", "echoCommand" }) do
+        local ok, a = S.HasEffect(buffs, key)
+        if ok then return math.max(a.count or 0, 1), a.countHidden end
+    end
     local cmdName = U.Norm(S.Name("command"))
     local cmdIcon = S.Icon("command")
     for _, b in ipairs(buffs) do
         if b.norm ~= cmdName and ((b.icon and b.icon == cmdIcon and (b.count or 0) > 0)
             or (b.norm and (b.norm:find("echo", 1, true) or b.norm:find("écho", 1, true)))) then
-            return math.max(b.count or 0, 1)
+            return math.max(b.count or 0, 1), b.countHidden
         end
     end
-    return 0
+    return 0, false
 end
 
 -- -----------------------------------------------------------------------------
@@ -70,13 +74,36 @@ function E.Snapshot()
     local mana = pct(safe(UnitPower, "player", 0), safe(UnitPowerMax, "player", 0))
     st.hpKnown, st.manaKnown = hp ~= nil, mana ~= nil
     st.hp, st.mana = hp or 100, mana or 100
+    local T = ns.Tracker
     local buffs = S.Auras("player", "HELPFUL")
     local pdebuffs = S.Auras("player", "HARMFUL")
+    local hid = S.hidden.playerHELPFUL or {}
+    st.hidden = { auras = hid.names or false, counts = hid.counts or false }
     st.buffs = buffs
     for _, k in ipairs(SEALS) do
         if S.Known(k) and S.HasSpellAura(buffs, k) then st.seal = k; break end
     end
-    st.echo = echoCount(buffs)
+    -- Noms cachés en combat : sceau suivi d'après tes lancements (le Jugement
+    -- ne consomme plus le sceau dans Forever), ajouté aux auras pour le minuteur.
+    -- Hidden names: seal tracked from your casts, added for the timer.
+    if T then
+        local tseal, texp = T.Seal(st.now)
+        if hid.names and not st.seal and tseal then
+            st.seal = tseal
+            local dur = T.Duration(tseal)
+            buffs[#buffs + 1] = { name = S.Name(tseal), norm = U.Norm(S.Name(tseal)), icon = S.Icon(tseal), count = 0,
+                duration = dur, expires = texp or 0, tracked = true }
+        end
+    end
+    for _, b in ipairs(buffs) do
+        if st.seal and b.norm == U.Norm(S.Name(st.seal)) and b.expires and b.expires > 0 then
+            st.sealLeft = b.expires - st.now
+        end
+    end
+    local hiddenCount
+    st.echo, hiddenCount = echoCount(buffs)
+    st.echoKnown = not hiddenCount
+    if hiddenCount then st.echo = 0 end
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
     st.forbearance = S.HasEffect(pdebuffs, "forbearance") and true or false
@@ -84,6 +111,16 @@ function E.Snapshot()
     for _, k in ipairs(AURAS) do if S.HasSpellAura(buffs, k) then st.aura = true; break end end
     st.blessing = false
     for _, k in ipairs(BLESSINGS) do if S.HasSpellAura(buffs, k, true) then st.blessing = true; break end end
+    -- Noms cachés : dernier état lu en clair pour l'aura, la bénédiction et la Fureur
+    -- Hidden names: last plainly read state for aura, blessing and Righteous Fury
+    if hid.names then
+        local last = E.lastPlain or {}
+        st.aura = st.aura or last.aura or false
+        st.blessing = st.blessing or last.blessing or false
+        st.rf = st.rf or last.rf or false
+    else
+        E.lastPlain = { aura = st.aura, blessing = st.blessing, rf = st.rf }
+    end
 
     local t = { exists = safe(UnitExists, "target") and true or false }
     if t.exists then
@@ -102,16 +139,21 @@ function E.Snapshot()
         t.holy = t.undead or t.demon
         t.humanoid = (ctype == "humanoid" or ctype == "humanoïde")
         local tdebuffs = S.Auras("target", "HARMFUL")
-        t.jotc = S.HasEffect(tdebuffs, "jotc") and true or false
-        t.jow = S.HasEffect(tdebuffs, "jow") and true or false
+        -- Debuffs cachés en combat : ceux que tes Jugements viennent de poser
+        -- Hidden debuffs: those your Judgements just applied
+        local function tracked(name) return T and T.Debuff(name, st.now) or false end
+        t.jotc = (S.HasEffect(tdebuffs, "jotc") or tracked("jotc")) and true or false
+        t.jow = (S.HasEffect(tdebuffs, "jow") or tracked("jow")) and true or false
         t.debuffed = t.jotc or t.jow
-        t.stunned = (S.HasSpellAura(tdebuffs, "justice") or S.HasSpellAura(tdebuffs, "repentance")) and true or false
+        t.stunned = (S.HasSpellAura(tdebuffs, "justice") or S.HasSpellAura(tdebuffs, "repentance") or tracked("stun")) and true or false
+        st.hidden.target = (S.hidden.targetHARMFUL or {}).names or false
         t.targeted = safe(UnitExists, "targettarget") and true or false
         t.onMe = t.targeted and (safe(UnitIsUnit, "targettarget", "player") and true or false)
     end
     st.t = t
     st.judgementReady = S.Ready("judgement", st.now)
     st.judgementSoon = S.Remaining("judgement", st.now) <= 1.5
+    st.hidden.cooldowns = T and T.hidden.cooldowns or false
     return st
 end
 

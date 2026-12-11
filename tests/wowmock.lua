@@ -262,6 +262,7 @@ function Widget:Click(button, down)
         M.casts[#M.casts + 1] = a.macrotext
     end
     self:__fire("OnClick", button, down)
+    self:__fire("PostClick", button, down)
 end
 function Widget:SetNormalFontObject() end
 function Widget:SetChecked(v) self.__checked = v and true or false end

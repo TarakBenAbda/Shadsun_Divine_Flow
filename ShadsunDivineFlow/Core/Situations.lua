@@ -31,14 +31,17 @@ local function wisdomPhase(st) return openerWanted(st) and not st.t.debuffed end
 local function consecOK(st) return st.mana >= (ns.db and ns.db.consecMana or 30) end
 local function lowHP(st) return st.hp < (ns.db and ns.db.emergencyHP or 35) end
 local function aggroLost(st) return st.t.hostile and st.t.targeted and not st.t.onMe end
+-- Sceau actif et pas sur le point de finir (moins de 3 s : à remettre)
+-- Seal active and not about to expire (under 3 s: refresh it)
+local function sealOn(st, key) return st.seal == key and not (st.sealLeft and st.sealLeft < 3) end
 -- Retour en Autorité seulement quand les échos sont dépensés (Courroux descellé)
 local function needCommand(st)
-    if st.seal == "command" then return false end
+    if sealOn(st, "command") then return false end
     if st.seal == "righteousness" and st.echo > 0 then return false end
     return true
 end
 
-SIT.helpers = { openerWanted = openerWanted, crusaderPhase = crusaderPhase, consecOK = consecOK, lowHP = lowHP }
+SIT.helpers = { sealOn = sealOn, openerWanted = openerWanted, crusaderPhase = crusaderPhase, consecOK = consecOK, lowHP = lowHP }
 
 -- Règle d'échange de sceaux (Courroux descellé) commune à la Vindicte
 local SWAP = { "righteousness", function(st) return st.seal == "command" and st.echo >= 3 end,
@@ -52,6 +55,9 @@ local function retAlerts(st, out)
         out[#out + 1] = { "Laisse partir un coup sous Piété, puis reviens en Autorité" }
     end
     if not st.seal and (st.combat or st.t.hostile) then out[#out + 1] = { "Aucun sceau actif" } end
+    if st.seal == "command" and st.echoKnown == false and st.combat then
+        out[#out + 1] = { "Charges de Courroux descellé cachées en combat : à 3, passe en Piété" }
+    end
 end
 
 local function protAlerts(st, out)
@@ -143,7 +149,7 @@ SIT.LIST = {
         rules = {
             { "wisdom", function(st) return wisdomPhase(st) and st.seal ~= "wisdom" and st.seal ~= "crusader" end, "Ouverture : Sceau de sagesse pour le debuff du premier Jugement" },
             { "judgement", function(st) return wisdomPhase(st) and (st.seal == "wisdom" or st.seal == "crusader") end, "Juge la Sagesse : debuff posé, menace d'ouverture" },
-            { "fury", function(st) return not wisdomPhase(st) and st.seal ~= "fury" end, "Sceau de fureur pour tanker", solo = true },
+            { "fury", function(st) return not wisdomPhase(st) and not sealOn(st, "fury") end, "Sceau de fureur pour tanker", solo = true },
             { "judgement", function(st) return st.seal == "fury" end, "Jugement : menace (hors recharge globale)" },
             { "consecration", consecOK, "Consécration si le mana le permet" },
             { "holyShield", nil, "Bouclier sacré : garde-le actif" },
@@ -158,7 +164,7 @@ SIT.LIST = {
         desc = "Plusieurs ennemis. Sceau de fureur, Jugement et Consécration en tête ; Colère divine monte devant le Bouclier sacré contre les morts-vivants et les démons. Pas de Marteau de courroux.",
         slots = { "fury", "judgement", "consecration", "holyWrath", "holyShield", "hotr", "strike", "exorcism" },
         rules = {
-            { "fury", function(st) return st.seal ~= "fury" end, "Sceau de fureur pour tanker", solo = true },
+            { "fury", function(st) return not sealOn(st, "fury") end, "Sceau de fureur pour tanker", solo = true },
             { "judgement", function(st) return st.seal ~= nil end, "Jugement : menace (hors recharge globale)" },
             { "consecration", consecOK, "Consécration sous le groupe" },
             { "holyWrath", function(st) return st.t.holy end, "Morts-vivants ou démons : Colère divine" },
@@ -177,7 +183,7 @@ SIT.LIST = {
         desc = "Un ennemi frappe un allié. Sous Sceau de fureur, le Jugement le force à t'attaquer 4 s ; Jugement rapide réinitialise le Jugement en secours. Astuce : Bouclier divin puis Jugement rapide garde l'ennemi sur toi pendant que tu es immunisé.",
         slots = { "fury", "judgement", "swift", "strike", "consecration", "justice", "bubble", "bop" },
         rules = {
-            { "fury", function(st) return st.seal ~= "fury" end, "Sceau de fureur : ton Jugement devient une provocation", solo = true },
+            { "fury", function(st) return not sealOn(st, "fury") end, "Sceau de fureur : ton Jugement devient une provocation", solo = true },
             { "judgement", function(st) return aggroLost(st) and st.seal == "fury" end, "Provocation : Jugement sous Sceau de fureur" },
             { "swift", function(st) return aggroLost(st) and not st.judgementReady end, "Jugement rapide : réinitialise le Jugement" },
             { "justice", function(st) return aggroLost(st) and not st.judgementReady end, "Marteau de la justice pour gagner du temps" },

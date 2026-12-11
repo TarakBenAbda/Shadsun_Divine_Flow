@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 0.3.7 – décembre 2026
+- Corrigé : en combat, le jeu cache le nom, les charges et la durée de tes buffs ainsi que les recharges de tes sorts. L'add-on ne voyait plus ton sceau (« Remets le Sceau d'autorité » alors qu'il était actif) et croyait tous les sorts prêts. Il suit maintenant l'état autrement :
+  - chaque buff lu hors combat reste reconnu en combat grâce à son numéro, que le jeu ne cache pas ;
+  - les sorts que tu lances (identifiant visible en combat, sinon le bouton de la barre cliqué) : sceau actif et sa durée (le Jugement ne consomme plus le sceau dans Forever), recharges, Croisé ou Sagesse jugés, étourdissements ;
+  - les recharges et durées lues hors combat sont mémorisées par personnage, avec la recharge de base du jeu en secours.
+- Sceau à moins de 3 s de la fin : conseillé à nouveau.
+- Charges de Courroux descellé cachées en combat : l'échange vers Piété n'est plus conseillé au hasard ; un rappel s'affiche (« à 3, passe en Piété »).
+- /sdf diag : valeurs cachées constatées, sceau suivi, derniers sorts suivis, recharges apprises.
+
 ## 0.3.6 – décembre 2026
 - Minuteurs : les minutes s'affichent sans « m » (« 13 » au lieu de « 13m »), comme les autres minuteurs du jeu ; « h » reste pour les heures.
 

@@ -129,27 +129,40 @@ function S.Texture(spell)
     return icon
 end
 
--- Début et durée de la recharge / cooldown start and duration
+-- Début et durée de la recharge ; 3e valeur vraie si le jeu les cache (combat).
+-- Cooldown start and duration; 3rd value true when hidden by the client.
+local function isSecret(v) return issecretvalue ~= nil and v ~= nil and issecretvalue(v) or false end
 function S.RawCooldown(spell)
     if C_Spell and C_Spell.GetSpellCooldown then
         local ok, info = try(C_Spell.GetSpellCooldown, spell)
         if ok and type(info) == "table" then
-            return tonumber(U.Plain(info.startTime)) or 0, tonumber(U.Plain(info.duration)) or 0
+            if isSecret(info.startTime) or isSecret(info.duration) then return 0, 0, true end
+            return tonumber(info.startTime) or 0, tonumber(info.duration) or 0, false
         end
     end
     local ok, start, duration = try(GetSpellCooldown, spell)
-    if ok and start then return tonumber(U.Plain(start)) or 0, tonumber(U.Plain(duration)) or 0 end
-    return 0, 0
+    if ok and start ~= nil then
+        if isSecret(start) or isSecret(duration) then return 0, 0, true end
+        return tonumber(start) or 0, tonumber(duration) or 0, false
+    end
+    return 0, 0, false
 end
 
 -- Utilisable ? (utilisable, manque de mana) / usable, out of mana
+-- Valeur cachée par le jeu : supposée utilisable (le jeu refusera sinon).
+-- Hidden value: assumed usable (the game refuses otherwise).
+function S.PlainUsable(usable, noMana)
+    if isSecret(usable) then usable = true end
+    if isSecret(noMana) then noMana = false end
+    return usable and true or false, noMana and true or false
+end
 function S.RawUsable(spell)
     if C_Spell and C_Spell.IsSpellUsable then
         local ok, usable, noMana = try(C_Spell.IsSpellUsable, spell)
-        if ok then return U.Plain(usable) and true or false, U.Plain(noMana) and true or false end
+        if ok then return S.PlainUsable(usable, noMana) end
     end
     local ok, usable, noMana = try(IsUsableSpell, spell)
-    if ok then return U.Plain(usable) and true or false, U.Plain(noMana) and true or false end
+    if ok then return S.PlainUsable(usable, noMana) end
     return true, false
 end
 
@@ -167,32 +180,76 @@ function S.RawInRange(spell, unit)
     return nil
 end
 
--- Auras d'une unité : liste { name, icon, count, source, spellId }
+-- Auras d'une unité : liste { name, norm, icon, count, source, spellId,
+-- duration, expires }. En combat, le jeu cache ces champs (valeurs secrètes) :
+-- pour toi, l'aura est alors retrouvée par son numéro d'instance (Tracker).
+-- S.hidden indique ce qui était caché au dernier relevé.
+-- Unit auras. In combat, fields are hidden (secret); your own auras are then
+-- recalled by instance ID (Tracker). S.hidden tells what was hidden.
+S.hidden = {}
 function S.Auras(unit, filter)
     local out = {}
+    local T = ns.Tracker
+    local mine = (unit == "player" and (filter or "HELPFUL") == "HELPFUL" and T ~= nil)
+    local raw = {}
+    local hidden = { names = false, counts = false, unit = unit }
     for i = 1, 40 do
-        local name, icon, count, source, spellId, duration, expires
+        local name, icon, count, source, spellId, duration, expires, instance
+        local got = false
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local ok, a = try(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
             if ok and type(a) == "table" then
+                got = true
                 name, icon, count, source, spellId = a.name, a.icon, a.applications, a.sourceUnit, a.spellId
-                duration, expires = a.duration, a.expirationTime
+                duration, expires, instance = a.duration, a.expirationTime, U.Plain(a.auraInstanceID)
             elseif ok then
                 break
             end
         end
-        if not name and UnitAura then
+        if not got and UnitAura then
             local ok, n, ic, c, _, dur, exp, src, _, _, sid = try(UnitAura, unit, i, filter)
-            if ok and n then name, icon, count, source, spellId, duration, expires = n, ic, c, src, sid, dur, exp end
+            if ok and n ~= nil then got = true; name, icon, count, source, spellId, duration, expires = n, ic, c, src, sid, dur, exp end
         end
-        if name == nil then break end
-        -- Champs secrets (auras de la cible en combat) : ignorés / secret fields are ignored
-        name, icon, count, spellId = U.Plain(name), U.Plain(icon), U.Plain(count), U.Plain(spellId)
-        if type(name) == "string" then
-            out[#out + 1] = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(source),
-                              spellId = spellId, duration = tonumber(U.Plain(duration)) or 0, expires = tonumber(U.Plain(expires)) or 0 }
+        if not got then break end
+        raw[#raw + 1] = { name = name, icon = icon, count = count, source = source, spellId = spellId,
+                          duration = duration, expires = expires, instance = instance }
+    end
+    -- Nouvelles instances au nom caché (pour reconnaître l'effet d'un sort lancé)
+    -- New instances with a hidden name (to recognise the effect of a cast)
+    local seen, newHidden = {}, 0
+    for _, r in ipairs(raw) do
+        if r.instance then seen[r.instance] = true end
+        if mine and isSecret(r.name) and r.instance and not T.inst[r.instance] and not T.prev[r.instance] then
+            newHidden = newHidden + 1
         end
     end
+    local now = GetTime()
+    for _, r in ipairs(raw) do
+        local name, icon, count = U.Plain(r.name), U.Plain(r.icon), U.Plain(r.count)
+        if isSecret(r.count) then hidden.counts = true end
+        local entry
+        if type(name) == "string" then
+            entry = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(r.source),
+                      spellId = U.Plain(r.spellId), duration = tonumber(U.Plain(r.duration)) or 0,
+                      expires = tonumber(U.Plain(r.expires)) or 0, instance = r.instance }
+            if mine then T.Remember(r.instance, entry) end
+        else
+            hidden.names = true
+            local known = mine and T.Recall(r.instance, not T.prev[r.instance], newHidden, now)
+            if known then
+                entry = {}
+                for k, v in pairs(known) do entry[k] = v end
+                entry.recalled = true
+                -- Charges : lisibles à part ? sinon dernière valeur connue, marquée
+                -- Stacks: readable on their own? else last known value, flagged
+                if type(count) == "number" then entry.count = count else entry.countHidden = true end
+            end
+        end
+        if entry then out[#out + 1] = entry end
+    end
+    if mine then T.EndScan(seen) end
+    S.hidden[unit .. (filter or "HELPFUL")] = hidden
+    if hidden.names and T then T.hidden.auras = true end
     return out
 end
 
@@ -283,6 +340,7 @@ function S.Scan()
         S.effectNames[key] = set
     end
     S.nKnown = nKnown
+    if ns.Tracker then ns.Tracker.Index() end
     return nKnown
 end
 
@@ -292,13 +350,33 @@ function S.Name(key) local r = S.resolved[key]; return r and r.name or key end
 function S.Icon(key) local r = S.resolved[key]; return r and r.icon or 134400 end
 
 -- Recharge restante en secondes, hors recharge globale (≤ 1,5 s).
--- Remaining cooldown in seconds, ignoring the global cooldown.
+-- Lisible : utilisée (et sa durée apprise) ; cachée en combat : recharge
+-- suivie depuis ton dernier lancement.
+-- Remaining cooldown, ignoring the GCD. Readable: used (duration learned);
+-- hidden in combat: tracked from your last cast.
+function S.CooldownInfo(key, now)
+    now = now or GetTime()
+    local T = ns.Tracker
+    local start, duration, secret = S.RawCooldown(S.Name(key))
+    if secret then
+        if T then T.hidden.cooldowns = true; return T.Cooldown(key, now) end
+        return 0, 0
+    end
+    if start and start > 0 and duration and duration > 1.6 then
+        if T then T.LearnCooldown(key, duration); T.cdStart[key] = start end
+        return start, duration
+    end
+    if T and T.cdStart[key] and start == 0 then T.cdStart[key] = nil end
+    return start or 0, duration or 0
+end
+
 function S.Remaining(key, now)
     if not S.Known(key) then return math.huge end
-    local start, duration = S.RawCooldown(S.Name(key))
+    now = now or GetTime()
+    local start, duration = S.CooldownInfo(key, now)
     if not start or start == 0 or duration == 0 then return 0 end
     if duration <= 1.6 then return 0 end
-    local rem = start + duration - (now or GetTime())
+    local rem = start + duration - now
     return rem > 0 and rem or 0
 end
 

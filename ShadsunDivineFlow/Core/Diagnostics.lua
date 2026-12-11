@@ -96,11 +96,29 @@ function D.Report()
         buffs[#buffs + 1] = tostring(a.name) .. (a.count and a.count > 0 and (" x" .. a.count) or "") .. " [" .. tostring(a.spellId or "?") .. "]"
     end
     add("Tes auras : " .. (#buffs > 0 and table.concat(buffs, " · ") or "aucune"))
+    -- Valeurs cachées par le jeu en combat et suivi de secours
+    -- Values hidden by the client in combat and fallback tracking
+    local T = ns.Tracker
+    if T then
+        local h = T.hidden
+        add("Valeurs cachées vues (combat) : noms d'auras " .. tostring(h.auras or false) .. " · recharges "
+            .. tostring(h.cooldowns or false) .. " · sort lancé " .. tostring(h.cast or false))
+        local seal, exp = T.Seal()
+        local nInst = 0
+        for _ in pairs(T.inst) do nInst = nInst + 1 end
+        add("Suivi : sceau " .. tostring(seal) .. (exp and exp > 0 and string.format(" (%.0f s)", exp - GetTime()) or "")
+            .. " · auras reconnues " .. nInst .. " · derniers sorts : " .. (#T.history > 0 and table.concat(T.history, ", ") or "aucun"))
+        local l = db.learned or {}
+        local parts = {}
+        for _, k in ipairs(sortedKeys(l.cd or {})) do parts[#parts + 1] = k .. "=" .. tostring(l.cd[k]) end
+        add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune"))
+    end
     local last = B.last
     if last then
         local st = last.st
-        add(string.format("Dernier état : vie %.0f %% · mana %.0f %% · sceau %s · échos %d · cible %s (vie %.0f %%, élite/longue %s, Croisé %s)",
-            st.hp, st.mana, tostring(st.seal), st.echo or 0, tostring(st.t.hostile), st.t.hp or 0, tostring(st.t.long), tostring(st.t.jotc)))
+        add(string.format("Dernier état : vie %.0f %% · mana %.0f %% · sceau %s · échos %d%s · cible %s (vie %.0f %%, élite/longue %s, Croisé %s)",
+            st.hp, st.mana, tostring(st.seal), st.echo or 0, st.echoKnown == false and " (cachés)" or "", tostring(st.t.hostile),
+            st.t.hp or 0, tostring(st.t.long), tostring(st.t.jotc)))
         add("Conseil : maintenant " .. tostring(last.now and last.now[1]) .. " · ensuite " .. tostring(last.next and last.next[1]))
     end
     local c = D.counters
