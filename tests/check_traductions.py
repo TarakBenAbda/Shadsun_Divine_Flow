@@ -25,7 +25,7 @@ STR = r'"((?:[^"\\]|\\.)*)"'
 FMT = re.compile(r"%[\d.]*[dsfx%]")
 # Champs dont la valeur n'est pas affichée telle quelle / non-displayed fields
 SKIP_FIELD = re.compile(r'\b(?:en|fr|id|spec|button|group)\s*=\s*$')
-IGNORE = {"%.1f %s", "Shadsun Divine Flow", "Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
+IGNORE = {"%.1f %s", "(x?)", "Shadsun Divine Flow", "Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
           "Bouton ", "Utilitaire ", "English", "Français", "<", ">", " · ", "  ",
           "/sdf", "/divineflow", "Tarak Ben Abda", "démon", "humanoïde", "SecureActionButtonTemplate,BackdropTemplate",
           "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)"}

@@ -78,7 +78,10 @@ function E.Snapshot()
     local buffs = S.Auras("player", "HELPFUL")
     local pdebuffs = S.Auras("player", "HARMFUL")
     local hid = S.hidden.playerHELPFUL or {}
-    st.hidden = { auras = hid.names or false, counts = hid.counts or false }
+    -- Lecture refusée = noms cachés : mêmes secours (suivi des lancements)
+    -- Read refused = hidden names: same fallbacks (cast tracking)
+    local unread = hid.names or (hid.failed and true) or false
+    st.hidden = { auras = unread, counts = hid.counts or false, failed = hid.failed or false }
     st.buffs = buffs
     for _, k in ipairs(SEALS) do
         if S.Known(k) and S.HasSpellAura(buffs, k) then st.seal = k; break end
@@ -88,7 +91,7 @@ function E.Snapshot()
     -- Hidden names: seal tracked from your casts, added for the timer.
     if T then
         local tseal, texp = T.Seal(st.now)
-        if hid.names and not st.seal and tseal then
+        if unread and not st.seal and tseal then
             st.seal = tseal
             local dur = T.Duration(tseal)
             buffs[#buffs + 1] = { name = S.Name(tseal), norm = U.Norm(S.Name(tseal)), icon = S.Icon(tseal), count = 0,
@@ -104,7 +107,7 @@ function E.Snapshot()
     -- événements d'aura), sinon inconnu (pas d'échange conseillé à l'aveugle).
     -- Echoes: readable count, else tracked count, else unknown.
     local n, hiddenCount, echoInst = echoCount(buffs)
-    if not hid.names and not hiddenCount then
+    if not unread and not hiddenCount then
         st.echo, st.echoKnown, st.echoSource = n, true, "read"
         if T and n == 0 then T.echo.inst, T.echo.count, T.echo.source = nil, 0, "read" end
     else
@@ -124,7 +127,7 @@ function E.Snapshot()
     for _, k in ipairs(BLESSINGS) do if S.HasSpellAura(buffs, k, true) then st.blessing = true; break end end
     -- Noms cachés : dernier état lu en clair pour l'aura, la bénédiction et la Fureur
     -- Hidden names: last plainly read state for aura, blessing and Righteous Fury
-    if hid.names then
+    if unread then
         local last = E.lastPlain or {}
         st.aura = st.aura or last.aura or false
         st.blessing = st.blessing or last.blessing or false

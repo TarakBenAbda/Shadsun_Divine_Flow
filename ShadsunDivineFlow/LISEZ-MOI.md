@@ -1,4 +1,4 @@
-# Shadsun Divine Flow 0.3.9
+# Shadsun Divine Flow 0.3.10
 
 Barre de combat pour paladin Protection et Vindicte (WoW Forever 1.60.1, interface 16001). Elle s'ajoute à tes barres d'action sans les remplacer.
 

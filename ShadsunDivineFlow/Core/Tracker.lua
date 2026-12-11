@@ -189,7 +189,19 @@ end
 -- Aura lue en clair : mémorisée (et sa durée apprise).
 -- Plainly read aura: remembered (and its duration learned).
 function T.Remember(instance, a)
-    if T.IsEchoName(a.name) then T.EchoPlain(instance, a.count, a.spellId, a.name) end
+    if T.IsEchoName(a.name) then
+        if not a.countHidden then T.EchoPlain(instance, a.count, a.spellId, a.name)
+        else
+            -- Nombre caché : identifiant appris ; nouvelle instance = nombre inconnu
+            -- Hidden count: ID learned; new instance = unknown count
+            local l = learned()
+            if a.spellId then l.echoId = a.spellId end
+            l.echoName = a.name
+            if instance and T.echo.inst ~= instance then
+                T.echo.inst, T.echo.count, T.echo.source, T.echo.at = instance, 0, "none", GetTime()
+            end
+        end
+    end
     local key = T.KeyOfName(a.name)
     a.key = key
     if instance then T.inst[instance] = a end
@@ -365,13 +377,25 @@ function T.OnUnitAura(unitTarget, info)
             local c = plainCount(a)
             e.inst, e.at = inst, now
             e.count, e.source = c or 1, c and "read" or "events"
+        elseif not inst and not e.inst and T.Seal(now) == "command" then
+            -- Le jeu refuse aussi de dire quelle aura est apparue : une seule
+            -- nouvelle aura, sous Sceau d'autorité, sans sort lancé juste avant
+            -- (pas un sceau ni une bénédiction) = l'écho (estimé).
+            -- Client won't say which aura appeared: a single new aura under
+            -- Seal of Command with no cast just before = the echo (estimated).
+            local fresh = {}
+            for _, id in ipairs(added) do if not T.inst[id] then fresh[#fresh + 1] = id end end
+            local p = T.pending
+            if #fresh == 1 and not (p and now - p.at <= 1.5) then
+                e.inst, e.at, e.count, e.source = fresh[1], now, 1, "guess"
+            end
         end
     end
     if e.inst and has(updated, e.inst) then
         local _, a = T.FindEcho()
         local c = plainCount(a)
         if c then e.count, e.source = c, "read"
-        else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), "events" end
+        else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), (e.source == "guess") and "guess" or "events" end
         e.at = now
     end
 end

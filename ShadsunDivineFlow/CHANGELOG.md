@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.3.10 – décembre 2026
+- Corrigé : « Remets le Sceau d'autorité » en combat alors que le sceau était actif. En combat, le jeu refuse parfois de lister tes buffs (erreur au lieu de valeurs cachées) ; l'add-on prenait la liste vide pour « plus de sceau ». Il garde maintenant le sceau suivi d'après tes lancements.
+- Échos d'autorité quand le jeu refuse aussi de les identifier : une nouvelle aura apparue sous Sceau d'autorité sans sort lancé juste avant est comptée comme l'écho (marquée « estimée » dans /sdf diag).
+- Nom lisible mais nombre caché : plus de « 1 charge » inventé.
+- /sdf diag : « Dernier relevé en combat » (auras lues, refus du jeu) pour vérifier ce que l'add-on voit pendant un combat.
+
 ## 0.3.9 – décembre 2026
 - Corrigé : erreur répétée « isFullUpdate (a secret boolean value) » à chaque changement de buff en combat. Le jeu cache aussi ce champ ; il est maintenant lu prudemment. Le compteur de charges de Courroux descellé fonctionne enfin en combat.
 - Retiré : le test du journal de combat. Sur WoW Forever, le jeu le bloque (fenêtre « has been blocked from an action only available to the Blizzard UI » à l'ouverture) et n'envoie aucun événement. La fenêtre n'apparaît plus.

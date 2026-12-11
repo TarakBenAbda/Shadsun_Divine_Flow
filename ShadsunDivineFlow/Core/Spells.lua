@@ -192,12 +192,15 @@ function S.Auras(unit, filter)
     local T = ns.Tracker
     local mine = (unit == "player" and (filter or "HELPFUL") == "HELPFUL" and T ~= nil)
     local raw = {}
-    local hidden = { names = false, counts = false, unit = unit }
+    local hidden = { names = false, counts = false, failed = false, unit = unit }
     for i = 1, 40 do
         local name, icon, count, source, spellId, duration, expires, instance
         local got = false
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local ok, a = try(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+            -- Lecture refusée par le jeu (combat) : à signaler, pas « aucune aura »
+            -- Read refused by the client (combat): flagged, not "no aura"
+            if not ok then hidden.failed = tostring(a or "?"); break end
             if ok and type(a) == "table" then
                 got = true
                 name, icon, count, source, spellId = a.name, a.icon, a.applications, a.sourceUnit, a.spellId
@@ -208,6 +211,7 @@ function S.Auras(unit, filter)
         end
         if not got and UnitAura then
             local ok, n, ic, c, _, dur, exp, src, _, _, sid = try(UnitAura, unit, i, filter)
+            if not ok and type(UnitAura) == "function" then hidden.failed = tostring(n or "?"); break end
             if ok and n ~= nil then got = true; name, icon, count, source, spellId, duration, expires = n, ic, c, src, sid, dur, exp end
         end
         if not got then break end
@@ -232,6 +236,9 @@ function S.Auras(unit, filter)
             entry = { name = name, norm = U.Norm(name), icon = icon, count = tonumber(count) or 0, source = U.Plain(r.source),
                       spellId = U.Plain(r.spellId), duration = tonumber(U.Plain(r.duration)) or 0,
                       expires = tonumber(U.Plain(r.expires)) or 0, instance = r.instance }
+            -- Nom lisible mais nombre caché : signalé (pas de « 1 » inventé)
+            -- Readable name but hidden count: flagged (no made-up "1")
+            if isSecret(r.count) then entry.countHidden = true end
             if mine then T.Remember(r.instance, entry) end
         else
             hidden.names = true
@@ -248,10 +255,21 @@ function S.Auras(unit, filter)
         end
         if entry then out[#out + 1] = entry end
     end
-    if mine then T.EndScan(seen) end
+    -- Lecture refusée : rien n'a disparu, on n'oublie rien
+    -- Read refused: nothing vanished, forget nothing
+    if mine and not hidden.failed then T.EndScan(seen) end
     S.hidden[unit .. (filter or "HELPFUL")] = hidden
     if hidden.names and T then T.hidden.auras = true end
     if hidden.counts and T then T.hidden.counts = true end
+    if hidden.failed and T then T.hidden.failed = hidden.failed end
+    -- Relevé gardé pour le diagnostic (le dernier en combat)
+    -- Kept for the diagnostic (last one in combat)
+    if mine and T and InCombatLockdown and InCombatLockdown() then
+        local names = {}
+        for _, a in ipairs(out) do names[#names + 1] = tostring(a.name) .. (a.countHidden and "(x?)" or (a.count > 0 and ("x" .. a.count) or "")) end
+        T.combatRead = { n = #raw, kept = #out, failed = hidden.failed, names = table.concat(names, ", "),
+            namesHidden = hidden.names, countsHidden = hidden.counts }
+    end
     return out
 end
 

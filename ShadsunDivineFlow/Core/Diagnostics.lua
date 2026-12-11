@@ -101,7 +101,7 @@ function D.Report()
     local T = ns.Tracker
     if T then
         local h = T.hidden
-        add("Valeurs cachées vues (combat) : noms d'auras " .. tostring(h.auras or false) .. " · charges "
+        add("Valeurs cachées vues (combat) : noms d'auras " .. tostring(h.auras or false) .. " · lecture refusée " .. tostring(h.failed and true or false) .. " · charges "
             .. tostring(h.counts or false) .. " · recharges "
             .. tostring(h.cooldowns or false) .. " · sort lancé " .. tostring(h.cast or false))
         local seal, exp = T.Seal()
@@ -109,6 +109,15 @@ function D.Report()
         for _ in pairs(T.inst) do nInst = nInst + 1 end
         add("Suivi : sceau " .. tostring(seal) .. (exp and exp > 0 and string.format(" (%.0f s)", exp - GetTime()) or "")
             .. " · auras reconnues " .. nInst .. " · derniers sorts : " .. (#T.history > 0 and table.concat(T.history, ", ") or "aucun"))
+        if h.failed then add("Lecture des auras refusée par le jeu en combat : " .. tostring(h.failed)) end
+        local cr = T.combatRead
+        if cr then
+            add("Dernier relevé en combat : " .. cr.n .. " auras, " .. cr.kept .. " reconnues · noms cachés " .. tostring(cr.namesHidden)
+                .. " · charges cachées " .. tostring(cr.countsHidden) .. " · refus " .. tostring(cr.failed or false)
+                .. (cr.names ~= "" and (" · " .. cr.names) or ""))
+        else
+            add("Dernier relevé en combat : aucun depuis le chargement")
+        end
         local l = db.learned or {}
         add("Échos d'autorité : " .. tostring(T.echo.count) .. " · source " .. tostring(T.echo.source) .. " · instance "
             .. tostring(T.echo.inst) .. " · identifiant appris " .. tostring(l.echoId) .. " · nom " .. tostring(l.echoName))

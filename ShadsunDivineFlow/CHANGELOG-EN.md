@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.10 – December 2026
+- Fixed: "Reapply Seal of Command" in combat while the seal was up. In combat the client sometimes refuses to list your buffs (error instead of hidden values); the add-on read the empty list as "no seal". It now keeps the seal tracked from your casts.
+- Echoes of Command when the client also refuses to identify them: a new aura appearing under Seal of Command with no cast just before is counted as the echo (shown as estimated in /sdf diag).
+- Readable name but hidden count: no more made-up "1 stack".
+- /sdf diag: "Last combat read" (auras read, client refusal) to check what the add-on sees during a fight.
+
 ## 0.3.9 – December 2026
 - Fixed: repeated error "isFullUpdate (a secret boolean value)" on every buff change in combat. The client hides this field too; it is now read safely. The Unsealed Wrath stack counter finally works in combat.
 - Removed: the combat log probe. On WoW Forever the client blocks it (popup "has been blocked from an action only available to the Blizzard UI" at login) and sends no events. The popup no longer appears.

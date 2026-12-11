@@ -544,6 +544,55 @@ do
     check("Nombre illisible et non suivi : chiffre et halo de 3 charges passés au jeu sans lecture",
         ns.Bar.last.st.echoKnown == false and rb.echoBar:IsShown() and rb.echoText.__text == SECRET)
     local rep3 = ns.Diag.Report()
+    -- Cas vu en jeu (0.3.8) : en combat, le jeu REFUSE de lister les auras
+    -- (erreur), sans valeur secrète. Sceau suivi par les lancements, écho estimé.
+    -- Seen in game: in combat the client refuses to list auras (error).
+    do
+        local realIdx, realPABS, realName = C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName
+        local refuse = function() error("restricted: tainted execution") end
+        hide = false; M.combat, M.inFight = false, false
+        E2.echo = { inst = nil, count = 0, at = 0, source = "none" }; ns.Tracker.inst = {}; ns.Tracker.prev = {}
+        auras.player.HELPFUL = { { "Sceau d’autorité", inst = 801, dur = 30, exp = M.time + 30 } }
+        tick(ns)
+        M.combat, M.inFight = true, true
+        C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = refuse, refuse, refuse
+        tick(ns)
+        local stR = ns.Bar.last.st
+        check("Lecture des auras refusée en combat : pas de « Remets le sceau » (sceau suivi)", stR.seal == "command"
+            and stR.hidden.failed and nowKey(ns) ~= "command", tostring(stR.seal) .. "/" .. tostring(nowKey(ns)))
+        -- L'écho apparaît (aura nouvelle, aucun sort lancé juste avant)
+        M.time = M.time + 3
+        M.FireEvent("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = { { auraInstanceID = 802 } } })
+        M.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 802 } })
+        M.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 802 } })
+        tick(ns)
+        local swapR = false
+        for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "swap" then swapR = true end end
+        check("Lecture refusée : écho estimé (nouvelle aura sous Autorité) et compté jusqu'à 3 → « passe en Piété »",
+            ns.Bar.last.st.echo == 3 and ns.Bar.last.st.echoSource == "guess" and swapR, ns.Bar.last.st.echo)
+        M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { 802 } })
+        tick(ns)
+        check("Lecture refusée : écho consommé → 0", ns.Bar.last.st.echo == 0)
+        local repR = ns.Diag.Report()
+        check("Diagnostic : lecture refusée et dernier relevé en combat affichés",
+            repR:find("Lecture des auras refusée", 1, true) and repR:find("Dernier relevé en combat", 1, true) ~= nil)
+        C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = realIdx, realPABS, realName
+        -- Nom lisible, nombre caché : pas de « 1 » inventé
+        C_UnitAuras.GetAuraDataByIndex = function(n, i, f)
+            local list = auras[n] and auras[n][f or "HELPFUL"] or {}
+            local a = list[i]; if not a then return nil end
+            return { name = a[1], icon = 134400, applications = SECRET, sourceUnit = "player", spellId = a.id,
+                     duration = SECRET, expirationTime = SECRET, auraInstanceID = a.inst }
+        end
+        E2.echo = { inst = nil, count = 0, at = 0, source = "none" }
+        auras.player.HELPFUL = { { "Sceau d’autorité", inst = 811 }, { "Écho d'autorité", inst = 812, id = 1311999 } }
+        tick(ns)
+        check("Nom lisible mais nombre caché : nombre d'échos inconnu, pas 1", ns.Bar.last.st.echoKnown == false
+            and ns.Bar.last.st.seal == "command", tostring(ns.Bar.last.st.echo))
+        C_UnitAuras.GetAuraDataByIndex = realIdx
+        M.combat, M.inFight = true, true
+        ns.Diag.counters.errors = 0
+    end
     check("Diagnostic : échos listés, plus de test du journal de combat (bloqué par le jeu)",
         rep3:find("Échos d'autorité :", 1, true) ~= nil and not rep3:find("Journal de combat", 1, true))
     check("Aucun abonnement au journal de combat (fenêtre « action bloquée » du jeu)",
