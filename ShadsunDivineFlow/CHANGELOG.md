@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.3.2 – décembre 2026
+- Bouton Fermer en haut à droite de la barre (pour la rouvrir : /sdf ou le bouton de la minicarte).
+- Bandeau du haut réservé au déplacement (titre « Divine Flow ») ; le bouton Réglages y est déplacé.
+- La barre se réduit beaucoup plus (jusqu'à 120 × 44) : marges et écarts réduits, puis la spécialisation, la liste des situations, les flèches, les textes et la barre utilitaire se masquent quand la place manque ; les 8 boutons restent toujours visibles.
+
 ## 0.3.1 – décembre 2026
 - Corrigé : « Erreur interne : Engine.lua:26 » en jeu, guidage bloqué. Le client renvoie des valeurs secrètes (vie, certaines auras) sur lesquelles aucun calcul n'est permis. Toutes les valeurs lues dans le jeu sont maintenant contrôlées : une valeur secrète est ignorée au lieu de bloquer le guidage.
 - Vie de la cible cachée : le Marteau de courroux est conseillé seulement quand le jeu le rend utilisable (cible sous 20 %).

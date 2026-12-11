@@ -498,6 +498,13 @@ bar.scaleButtons.plus:Click()
 check("Taille de la barre : « + »", bar.__scale == 1.1 and ns.db.scale.bar == 1.1)
 bar.scaleButtons.reset:Click()
 check("Taille de la barre : « 100 % »", bar.__scale == 1)
+-- Bouton Fermer et bandeau de déplacement / close button and drag strip
+bar.close:Click()
+check("Bouton Fermer : barre masquée, message pour la rouvrir", not bar:IsShown() and ns.db.show == false
+    and M.printed[#M.printed]:find("/sdf", 1, true) ~= nil)
+SlashCmdList.SHADSUNDIVINEFLOW("")
+check("/sdf rouvre la barre fermée", bar:IsShown() and ns.db.show == true)
+check("Bandeau de déplacement en haut de la barre", bar.strip ~= nil and bar.strip.__scripts.OnDragStart ~= nil)
 -- Redimensionnement libre et transparence / free resize and transparency
 bar:SetSize(700, 260)
 local mt = ns.Bar.metrics
@@ -508,8 +515,17 @@ bar.grip.__scripts.OnMouseDown(bar.grip); bar.grip.__scripts.OnMouseUp(bar.grip)
 check("Redimensionnement : taille mémorisée", ns.db.windows.barSize and ns.db.windows.barSize.w == 700)
 bar:SetSize(360, 150)
 mt = ns.Bar.metrics
-check("Taille minimale : listes et boutons dans le cadre, lignes de texte réduites",
-    10 + mt.spec + 4 + mt.sit + 4 + 46 + 4 + 22 + 10 <= 360 and mt.lines < 4 and not bar.infoText:IsShown(), mt.lines)
+check("Barre réduite (360 × 150) : listes et boutons dans le cadre, lignes de texte réduites",
+    mt.pad + mt.spec + 4 + mt.sit + 4 + 46 <= 360 - mt.pad and mt.lines < 4 and not bar.infoText:IsShown(), mt.lines)
+bar:SetSize(120, 44)
+mt = ns.Bar.metrics
+check("Taille minimale (120 × 44) : 8 boutons dans la largeur, listes, textes et utilitaire masqués",
+    mt.pad * 2 + 8 * mt.slot + 7 * mt.gap <= 120 and not bar.sitSel:IsShown() and not bar.specSel:IsShown()
+    and mt.lines == 0 and not ns.Bar.utils[1]:IsShown() and bar.close:IsShown(), mt.slot)
+bar:SetSize(240, 90)
+mt = ns.Bar.metrics
+check("Barre étroite (240 × 90) : situation et < > gardés, spécialisation masquée",
+    bar.sitSel:IsShown() and not bar.specSel:IsShown() and bar.prev:IsShown() and mt.pad + mt.sit + 4 + 46 <= 240 - mt.pad, mt.sit)
 M.combat = true
 local okRs = pcall(function() bar.grip.__scripts.OnMouseDown(bar.grip) end)
 check("En combat : pas de redimensionnement (aucune erreur)", okRs and not bar.__sizing)
@@ -590,8 +606,8 @@ ns.db.lang = "auto"; ns.ResetLang()
 check("Barre : chaque texte tient sur sa ligne (français et anglais)", #long == 0, long[1])
 local B = ns.Bar
 local mt0 = ns.Bar.Metrics(ns.Bar.WIDTH, ns.Bar.HEIGHT)
-local topRow = 10 + mt0.spec + 4 + mt0.sit + 4 + 22 + 2 + 22
-check("Barre : ligne du haut tient avant le bouton Réglages", topRow + 4 <= B.WIDTH - 10 - 22, topRow)
+local topRow = mt0.pad + mt0.spec + 4 + mt0.sit + 4 + 22 + 2 + 22
+check("Barre : ligne du haut dans le cadre", topRow <= B.WIDTH - mt0.pad, topRow)
 local utilRight = 10 + 8 * 30 + 7 * 4
 local scaleLeft = B.WIDTH - 10 - 46 - 3 - 22 - 3 - 22 - 5 - 40
 check("Barre : boutons de taille à droite des utilitaires", utilRight + 8 <= scaleLeft, utilRight .. " / " .. scaleLeft)

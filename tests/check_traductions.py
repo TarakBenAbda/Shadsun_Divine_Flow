@@ -25,7 +25,7 @@ STR = r'"((?:[^"\\]|\\.)*)"'
 FMT = re.compile(r"%[\d.]*[dsfx%]")
 # Champs dont la valeur n'est pas affichée telle quelle / non-displayed fields
 SKIP_FIELD = re.compile(r'\b(?:en|fr|id|spec|button|group)\s*=\s*$')
-IGNORE = {"Shadsun Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
+IGNORE = {"Shadsun Divine Flow", "Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
           "Bouton ", "Utilitaire ", "English", "Français", "<", ">", " · ", "  ",
           "/sdf", "/divineflow", "Tarak Ben Abda", "démon", "humanoïde", "SecureActionButtonTemplate,BackdropTemplate",
           "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate"}
@@ -41,7 +41,7 @@ def displayed(s):
         # un seul mot sans espace : identifiant, sauf mot français capitalisé connu
         return s in {"Taille", "Réglages", "Situation", "Spécialisation", "Barre", "Guidage", "Langue", "Boutons",
                      "Vindicte", "Protection", "Automatique", "Jamais", "Toujours", "Urgence", "Retirer", "Changer",
-                     "Annuler", "Actualiser", "Général", "Raccourcis", "Situations", "Diagnostic", "aucune", "Ouverture", "Auto", "Apparence", "Redimensionner"}
+                     "Annuler", "Actualiser", "Général", "Raccourcis", "Situations", "Diagnostic", "aucune", "Ouverture", "Auto", "Apparence", "Redimensionner", "Déplacer", "Fermer"}
     if s.startswith("CLICK ") or s.startswith(":") or re.fullmatch(r"[A-Z_ ]+", s):
         return False
     if s.startswith("%") and len(s) < 4:

@@ -33,9 +33,9 @@ ns.Bar = B
 local NS, NU = SIT.NSLOTS, SIT.NUTIL
 local SLOT, GAP, USLOT, UGAP, PAD = 48, 6, 30, 4, 10
 B.WIDTH = PAD * 2 + NS * SLOT + (NS - 1) * GAP        -- 446
-B.ROW_TOP, B.SLOT_Y, B.TEXT_Y, B.UTIL_Y = -8, -36, -90, -158
-B.HEIGHT = 204
-B.MIN_W, B.MIN_H, B.MAX_W, B.MAX_H = 360, 150, 960, 460
+B.STRIP_H = 18                -- bandeau du haut : titre, Réglages, Fermer (zone de déplacement)
+B.HEIGHT = 222
+B.MIN_W, B.MIN_H, B.MAX_W, B.MAX_H = 120, 44, 960, 480
 B.slots, B.utils, B.pages = {}, {}, {}
 B.page, B.spec = 0, "ret"
 
@@ -247,7 +247,37 @@ function B.Build()
     end, "Hors combat : choisis la barre. En combat : « < » et « > » ou leurs touches.", "Situation")
     bar.prev = makeStep("ShadsunDivineFlowPrev", bar, "<", -1)
     bar.next = makeStep("ShadsunDivineFlowNext", bar, ">", 1)
-    bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, 22)
+    -- Bandeau du haut : poignée de déplacement, titre, Réglages et Fermer.
+    -- Top strip: drag handle, title, Settings and Close.
+    local strip = CreateFrame("Frame", nil, bar)
+    strip:SetHeight(B.STRIP_H)
+    strip:EnableMouse(true)
+    strip:RegisterForDrag("LeftButton")
+    strip:SetScript("OnDragStart", function() bar:GetScript("OnDragStart")(bar) end)
+    strip:SetScript("OnDragStop", function() bar:GetScript("OnDragStop")(bar) end)
+    strip:SetScript("OnEnter", function(self)
+        W.ShowTip(self, "Déplacer", "Tire ce bandeau pour déplacer la barre (hors combat, barre déverrouillée).")
+    end)
+    strip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local line = strip:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT", 0, 0)
+    line:SetPoint("BOTTOMRIGHT", 0, 0)
+    line:SetColorTexture(W.GOLD[1], W.GOLD[2], W.GOLD[3], 0.25)
+    strip.title = W.Text(bar, "GameFontNormalSmall", "Divine Flow", "LEFT")
+    strip.title:SetWordWrap(false)
+    bar.strip = strip
+    local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
+    close:SetSize(20, 20)
+    close:SetScript("OnClick", function()
+        if not B.SetShown(false) then U.Print(TR("La barre changera à la fin du combat.")) end
+        ns.Fire("SETTINGS_CHANGED")
+        U.Print(TR("barre fermée : /sdf ou le bouton de la minicarte pour la rouvrir."))
+    end)
+    close:SetScript("OnEnter", function(self) W.ShowTip(self, "Fermer", "Masque la barre. Pour la rouvrir : /sdf ou le bouton de la minicarte.") end)
+    close:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    bar.close = close
+    bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, 16)
 
     -- Boutons de la situation / situation buttons
     for i = 1, NS do
@@ -401,19 +431,45 @@ function B.Metrics(w, h)
     w = U.Clamp(math.floor(w + 0.5), B.MIN_W, B.MAX_W)
     h = U.Clamp(math.floor(h + 0.5), B.MIN_H, B.MAX_H)
     local m = { w = w, h = h }
-    m.slot = U.Clamp(math.floor((w - PAD * 2 - (NS - 1) * GAP) / NS), 26, 96)
-    -- Ligne du haut : listes qui se partagent la place restante
-    local free = w - PAD * 2 - 22 - 4 - (22 + 2 + 22) - 4 - 4
-    m.spec = math.floor(free * 0.46)
-    m.sit = free - m.spec
-    -- Barre utilitaire : en bas, à gauche des boutons de taille (≈ 150 px)
-    local uFit = math.floor((w - PAD * 2 - 160 - (NU - 1) * UGAP) / NU)
-    m.util = U.Clamp(math.min(math.floor(m.slot * 0.62), uFit), 18, 56)
-    m.utilY = -(h - PAD - m.util)
-    m.textY = B.SLOT_Y - m.slot - 8
-    -- Lignes de texte qui tiennent entre les boutons et la barre utilitaire
-    local room = (h - PAD - m.util - 6) - (-m.textY)
-    m.lines = U.Clamp(math.floor(room / 16), 0, 4)
+    -- Marges et écarts qui se réduisent avec la barre / margins shrink with the bar
+    m.pad = (w >= 300) and PAD or 4
+    m.gap = (w >= 300) and GAP or 2
+    m.slot = U.Clamp(math.floor((w - m.pad * 2 - (NS - 1) * m.gap) / NS), 10, 96)
+    m.stripY = -3
+    local y = m.stripY - B.STRIP_H - 3
+    -- Ligne du haut : spécialisation + situation + < >, puis situation + < >,
+    -- puis seulement < > quand la place manque ; masquée si la hauteur manque.
+    -- Top row shrinks: spec + situation + arrows, situation + arrows, arrows only.
+    local needRow = 22 + 4
+    m.showRow = (h - m.pad - (-y) - m.slot) >= needRow
+    local free = w - m.pad * 2 - (22 + 2 + 22) - 4
+    m.showSpec = m.showRow and free >= 250
+    m.showSit = m.showRow and free >= 110
+    if m.showSpec then
+        m.spec = math.floor((free - 4) * 0.46)
+        m.sit = free - 4 - m.spec
+    elseif m.showSit then
+        m.spec, m.sit = 0, free
+    else
+        m.spec, m.sit = 0, 0
+    end
+    m.rowY = y
+    if m.showRow then y = y - 22 - 6 end
+    m.slotY = y
+    y = y - m.slot - 6
+    m.textY = y
+    -- Barre utilitaire et boutons de taille en bas, si la place le permet
+    -- Utility row and size buttons at the bottom, when there is room
+    m.showScale = w >= 300
+    local reserve = m.showScale and 160 or 0
+    local uFit = math.floor((w - m.pad * 2 - reserve - (NU - 1) * UGAP) / NU)
+    m.util = U.Clamp(math.min(math.floor(m.slot * 0.62), uFit), 10, 56)
+    local bottom = h - m.pad
+    m.showUtil = (bottom - m.util - 4) >= (-m.textY)
+    m.utilY = -(bottom - m.util)
+    local textBottom = m.showUtil and (bottom - m.util - 6) or bottom
+    m.lines = U.Clamp(math.floor((textBottom - (-m.textY)) / 16), 0, 4)
+    if w < 220 then m.lines = math.min(m.lines, 2) end
     m.icon = (m.lines >= 2) and math.min(34, m.lines * 16) or 0
     return m
 end
@@ -423,46 +479,74 @@ function B.Layout(w, h)
     if not bar or InCombatLockdown() then return end
     local m = B.Metrics(w, h)
     B.metrics = m
-    bar.specSel:SetWidth(m.spec)
-    bar.specSel:ClearAllPoints()
-    bar.specSel:SetPoint("TOPLEFT", PAD, B.ROW_TOP)
-    bar.sitSel:SetWidth(m.sit)
-    bar.sitSel:ClearAllPoints()
-    bar.sitSel:SetPoint("LEFT", bar.specSel, "RIGHT", 4, 0)
+    -- Bandeau / strip
+    bar.close:ClearAllPoints()
+    bar.close:SetPoint("TOPRIGHT", -2, -2)
+    bar.config:ClearAllPoints()
+    bar.config:SetPoint("RIGHT", bar.close, "LEFT", 0, 0)
+    bar.strip:ClearAllPoints()
+    bar.strip:SetPoint("TOPLEFT", m.pad, m.stripY)
+    bar.strip:SetPoint("RIGHT", bar.config, "LEFT", -4, 0)
+    bar.strip.title:SetWidth(math.max(1, m.w - m.pad * 2 - 48))
+    bar.strip.title:ClearAllPoints()
+    bar.strip.title:SetPoint("TOPLEFT", m.pad + 2, m.stripY - 3)
+    bar.strip.title:SetShown(m.w >= 170)
+    -- Ligne du haut / top row
+    bar.specSel:SetShown(m.showSpec)
+    bar.sitSel:SetShown(m.showSit)
+    bar.prev:SetShown(m.showRow)
+    bar.next:SetShown(m.showRow)
+    if m.showSpec then
+        bar.specSel:SetWidth(m.spec)
+        bar.specSel:ClearAllPoints()
+        bar.specSel:SetPoint("TOPLEFT", m.pad, m.rowY)
+    end
+    if m.showSit then
+        bar.sitSel:SetWidth(m.sit)
+        bar.sitSel:ClearAllPoints()
+        if m.showSpec then bar.sitSel:SetPoint("LEFT", bar.specSel, "RIGHT", 4, 0)
+        else bar.sitSel:SetPoint("TOPLEFT", m.pad, m.rowY) end
+    end
     bar.prev:ClearAllPoints()
-    bar.prev:SetPoint("LEFT", bar.sitSel, "RIGHT", 4, 0)
+    if m.showSit then bar.prev:SetPoint("LEFT", bar.sitSel, "RIGHT", 4, 0)
+    else bar.prev:SetPoint("TOPLEFT", m.pad, m.rowY) end
     bar.next:ClearAllPoints()
     bar.next:SetPoint("LEFT", bar.prev, "RIGHT", 2, 0)
-    bar.config:ClearAllPoints()
-    bar.config:SetPoint("TOPRIGHT", -PAD, B.ROW_TOP)
+    -- Boutons de la situation / situation buttons
     for i, b in ipairs(B.slots) do
         b:SetSize(m.slot, m.slot)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", PAD + (i - 1) * (m.slot + GAP), B.SLOT_Y)
+        b:SetPoint("TOPLEFT", m.pad + (i - 1) * (m.slot + m.gap), m.slotY)
         local g = m.slot * 0.22
         b.glow:ClearAllPoints()
         b.glow:SetPoint("TOPLEFT", -g, g)
         b.glow:SetPoint("BOTTOMRIGHT", g, -g)
+        b.keyText:SetShown(m.slot >= 22)
     end
-    local tx = PAD + (m.icon > 0 and (m.icon + 8) or 0)
+    -- Textes / text
+    local tx = m.pad + (m.icon > 0 and (m.icon + 8) or 0)
     bar.nowIcon:SetSize(math.max(1, m.icon), math.max(1, m.icon))
     bar.nowIcon:ClearAllPoints()
-    bar.nowIcon:SetPoint("TOPLEFT", PAD, m.textY)
+    bar.nowIcon:SetPoint("TOPLEFT", m.pad, m.textY)
     local offs = { 0, -17, -33, -49 }
     for i, fs in ipairs(bar.lines) do
-        fs:SetWidth(m.w - tx - PAD)
+        fs:SetWidth(math.max(1, m.w - tx - m.pad))
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", tx, m.textY + offs[i])
         fs:SetShown(i <= m.lines)
     end
+    -- Barre utilitaire / utility row
     for i, b in ipairs(B.utils) do
         b:SetSize(m.util, m.util)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", PAD + (i - 1) * (m.util + UGAP), m.utilY)
+        b:SetPoint("TOPLEFT", m.pad + (i - 1) * (m.util + UGAP), m.utilY)
+        b:SetShown(m.showUtil and ns.db.utility and b.spellKey ~= nil)
+        b.keyText:SetShown(m.util >= 22)
     end
     local sb = bar.scaleButtons
+    for _, wdg in pairs(sb) do wdg:SetShown(m.showScale and m.showUtil) end
     sb.reset:ClearAllPoints()
-    sb.reset:SetPoint("TOPRIGHT", -(PAD + 14), m.utilY - m.util / 2 + 10)
+    sb.reset:SetPoint("TOPRIGHT", -(m.pad + 14), m.utilY - m.util / 2 + 10)
 end
 
 function B.SaveSize()
@@ -564,6 +648,7 @@ function B.Apply()
         end
     end
     B.ApplyClicks()
+    B.Layout(bar:GetWidth(), bar:GetHeight())
     local page = U.Clamp(ns.db.page[spec], SIT.first[spec], SIT.last[spec])
     bar:SetAttribute("page", 0)
     bar:SetAttribute("page", page)

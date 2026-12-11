@@ -42,6 +42,11 @@ end
 -- Traductions anglaises / English translations
 -- -----------------------------------------------------------------------------
 ns.EN = {
+    ["Déplacer"] = "Move",
+    ["Fermer"] = "Close",
+    ["Tire ce bandeau pour déplacer la barre (hors combat, barre déverrouillée)."] = "Drag this strip to move the bar (out of combat, bar unlocked).",
+    ["Masque la barre. Pour la rouvrir : /sdf ou le bouton de la minicarte."] = "Hides the bar. To reopen it: /sdf or the minimap button.",
+    ["barre fermée : /sdf ou le bouton de la minicarte pour la rouvrir."] = "bar closed: /sdf or the minimap button to reopen it.",
     ["  /sdf : afficher / masquer la barre"] = "  /sdf : show / hide the bar",
     ["  /sdf config : fenêtre de réglages"] = "  /sdf config : settings window",
     ["  /sdf diag : rapport de diagnostic à copier"] = "  /sdf diag : copyable diagnostic report",

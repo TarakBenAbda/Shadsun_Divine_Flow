@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 – December 2026
+- Close button at the top right of the bar (reopen with /sdf or the minimap button).
+- Top strip reserved for moving the bar ("Divine Flow" title); the Settings button moves there.
+- The bar shrinks much further (down to 120 × 44): smaller margins and gaps, then the specialisation, situation list, arrows, text lines and utility bar hide when space runs out; the 8 buttons always stay visible.
+
 ## 0.3.1 – December 2026
 - Fixed: "Internal error: Engine.lua:26" in game, guidance blocked. The client returns secret values (health, some auras) that cannot be used in arithmetic. Every value read from the game is now checked: a secret value is ignored instead of blocking guidance.
 - Hidden target health: Hammer of Wrath is suggested only when the game makes it usable (target below 20 %).
