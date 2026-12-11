@@ -28,7 +28,7 @@ SKIP_FIELD = re.compile(r'\b(?:en|fr|id|spec|button|group)\s*=\s*$')
 IGNORE = {"Shadsun Divine Flow", "Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
           "Bouton ", "Utilitaire ", "English", "Français", "<", ">", " · ", "  ",
           "/sdf", "/divineflow", "Tarak Ben Abda", "démon", "humanoïde", "SecureActionButtonTemplate,BackdropTemplate",
-          "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f"}
+          "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)"}
 EXTRA = ["Bouton %d", "Utilitaire %d", "une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."]
 
 
