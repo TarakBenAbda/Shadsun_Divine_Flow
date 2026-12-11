@@ -115,6 +115,7 @@ UI.SPEC_OPTIONS = { { "auto", "Automatique (talents)" }, { "ret", "Vindicte" }, 
 UI.OPENER_OPTIONS = { { "elite", "Croisé / Sagesse sur élites et boss" }, { "always", "Sur toutes les cibles" }, { "never", "Jamais" } }
 UI.CONSEC_OPTIONS = { { 0, "Toujours" }, { 20, "20 % de mana" }, { 30, "30 % de mana" }, { 40, "40 % de mana" }, { 50, "50 % de mana" } }
 UI.EMERG_OPTIONS = { { 25, "25 % de vie" }, { 30, "30 % de vie" }, { 35, "35 % de vie" }, { 40, "40 % de vie" }, { 50, "50 % de vie" } }
+UI.VIS_OPTIONS = { { "always", "Toujours" }, { "combat", "Seulement en combat" } }
 UI.LANG_OPTIONS = { { "auto", "Automatique" }, { "fr", "Français" }, { "en", "English" } }
 
 local function check(page, label, key, x, y, tip, after)
@@ -154,59 +155,69 @@ local function buildGeneral(page)
         if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille d'origine.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
     end, "Remet la barre à sa place et à sa taille d'origine.")
     reset:SetPoint("TOPLEFT", col2 + 2, -172)
+    check(page, "Couleurs aussi sur mes barres du jeu", "gameBars", col2, -198,
+        "Vert, bleu, orange et rouge aussi sur tes propres barres d'action, là où tu as placé les mêmes sorts.", function()
+            if ns.GameBars then ns.GameBars.Refresh() end
+        end)
+    local vis = W.Select(page, half, "Affichage : ", UI.VIS_OPTIONS, function() return ns.db.visMode end, function(v)
+        ns.db.visMode = v
+        if not ns.Bar.ApplyVisibility() then setStatus(TR("La barre changera à la fin du combat."), U.colors.gold) end
+    end, "Toujours : la barre reste affichée. Seulement en combat : elle apparaît au début d'un combat et disparaît après. La touche « Afficher / masquer » (onglet Raccourcis) l'ouvre ou la ferme à tout moment.")
+    vis:SetPoint("TOPLEFT", 16, -224)
+    onRefresh(function() vis:Refresh() end)
 
     local s2 = W.Section(page, "Guidage", inner)
-    s2:SetPoint("TOPLEFT", 16, -236)
+    s2:SetPoint("TOPLEFT", 16, -262)
     local spec = W.Select(page, half, "Spécialisation : ", UI.SPEC_OPTIONS, function() return ns.db.spec end, function(v)
         ns.db.spec = v
         if not ns.Bar.Apply() then setStatus(TR("La barre changera à la fin du combat."), U.colors.gold) end
     end, "Automatique : la spécialisation où tu as le plus de points de talent (Protection ou Vindicte).")
-    spec:SetPoint("TOPLEFT", 16, -256)
+    spec:SetPoint("TOPLEFT", 16, -282)
     local opener = W.Select(page, half, "Ouverture : ", UI.OPENER_OPTIONS, function() return ns.db.opener end, function(v)
         ns.db.opener = v
     end, "Premier Jugement sous Sceau du Croisé (Vindicte) ou de sagesse (Protection) pour poser le debuff, puis sceau principal.")
-    opener:SetPoint("TOPLEFT", col2, -256)
+    opener:SetPoint("TOPLEFT", col2, -282)
     local consec = W.Select(page, half, "Consécration : ", UI.CONSEC_OPTIONS, function() return ns.db.consecMana end, function(v)
         ns.db.consecMana = v
     end, "En dessous de ce mana, la Consécration n'est plus conseillée : c'est elle qu'on coupe en premier.")
-    consec:SetPoint("TOPLEFT", 16, -286)
+    consec:SetPoint("TOPLEFT", 16, -312)
     local emerg = W.Select(page, half, "Urgence sous : ", UI.EMERG_OPTIONS, function() return ns.db.emergencyHP end, function(v)
         ns.db.emergencyHP = v
     end, "Seuil de vie des alertes et de la barre Urgence (Protection).")
-    emerg:SetPoint("TOPLEFT", col2, -286)
+    emerg:SetPoint("TOPLEFT", col2, -312)
     onRefresh(function() spec:Refresh(); opener:Refresh(); consec:Refresh(); emerg:Refresh() end)
 
     local s4 = W.Section(page, "Apparence", inner)
-    s4:SetPoint("TOPLEFT", 16, -324)
+    s4:SetPoint("TOPLEFT", 16, -350)
     local bgA = W.Slider(page, half, "Fond de la barre : ", 0, 100, 5, function() return ns.db.bgAlpha end, function(v)
         ns.db.bgAlpha = v
         ns.Bar.ApplyAlpha()
     end, "0 % : fond invisible, seuls les boutons restent.")
-    bgA:SetPoint("TOPLEFT", 16, -344)
+    bgA:SetPoint("TOPLEFT", 16, -370)
     UI.bgSlider = bgA
     local barA = W.Slider(page, half, "Barre entière : ", 20, 100, 5, function() return ns.db.barAlpha end, function(v)
         ns.db.barAlpha = v
         ns.Bar.ApplyAlpha()
     end, "Transparence de toute la barre, boutons compris.")
-    barA:SetPoint("TOPLEFT", col2, -344)
+    barA:SetPoint("TOPLEFT", col2, -370)
     UI.barSlider = barA
     onRefresh(function() bgA:Refresh(); barA:Refresh() end)
 
     local s3 = W.Section(page, "Langue", inner)
-    s3:SetPoint("TOPLEFT", 16, -392)
+    s3:SetPoint("TOPLEFT", 16, -418)
     local lang = W.Select(page, half, "Langue : ", UI.LANG_OPTIONS, function() return ns.db.lang end, function(v)
         ns.db.lang = v
         setStatus(TR("Cliquez sur « Appliquer (recharger) » pour changer la langue."), U.colors.gold)
     end, "Automatique : français sur un client français, anglais sinon.")
-    lang:SetPoint("TOPLEFT", 16, -412)
+    lang:SetPoint("TOPLEFT", 16, -438)
     local apply = W.Button(page, "Appliquer (recharger)", 180, 22, function() ReloadUI() end, "Recharge l'interface pour appliquer la langue.")
-    apply:SetPoint("TOPLEFT", col2 + 2, -412)
+    apply:SetPoint("TOPLEFT", col2 + 2, -438)
     onRefresh(function() lang:Refresh() end)
 
     local help = W.Text(page, "GameFontHighlightSmall",
         "La barre s'ajoute à tes barres d'action sans les remplacer. Le bouton vert est le sort conseillé, le bleu le suivant. Hors combat, la liste choisit la situation ; en combat, utilise « < » et « > » (ou leurs touches). Tire le coin en bas à droite pour redimensionner la barre. L'add-on conseille, c'est toi qui lances les sorts.",
         "LEFT", inner)
-    help:SetPoint("TOPLEFT", 16, -452)
+    help:SetPoint("TOPLEFT", 16, -478)
     help:SetWordWrap(true)
 end
 
@@ -334,7 +345,7 @@ local function takeHead(parent)
 end
 
 -- Sections ouvertes par défaut / sections open by default
-UI.guideOpen = { when = true, idea = true, steps = true, watch = true }
+UI.guideOpen = { when = true, idea = true, steps = true, watch = true, mistakes = true, without = true }
 
 -- Contenu affiché pour une situation : sections communes + sections propres
 -- Content shown for a situation: own sections, then common ones
@@ -352,8 +363,13 @@ function UI.GuideBlocks(s)
             blocks[#blocks + 1] = { id = s.id .. ":" .. id, open = id, title = title, items = { { "p", d[id] } } }
         end
     end
+    -- Sections communes, sous un titre, selon la spécialisation de la situation
+    -- Common sections, under a heading, filtered by the situation's spec
+    blocks[#blocks + 1] = { divider = G.COMMON_TITLE }
     for _, c in ipairs(G.COMMON) do
-        blocks[#blocks + 1] = { id = c.id, open = c.id, title = c.title, items = c.items }
+        if not c.spec or c.spec == s.spec then
+            blocks[#blocks + 1] = { id = c.id, open = c.id, title = c.title, items = c.items }
+        end
     end
     return blocks
 end
@@ -388,6 +404,16 @@ function UI.LayoutGuide()
     desc:SetPoint("TOPLEFT", 0, -y)
     y = y + (desc:GetStringHeight() or 14) + 12
     for _, blk in ipairs(UI.GuideBlocks(s)) do
+      if blk.divider then
+        -- Titre doré des sections communes / gold heading of the common sections
+        y = y + 8
+        local fs = takeText(content)
+        fs:SetFontObject("GameFontNormalLarge")
+        fs:SetWidth(width)
+        fs:SetText(U.Color("ffffd100", TR(blk.divider)))
+        fs:SetPoint("TOPLEFT", 0, -y)
+        y = y + (fs:GetStringHeight() or 16) + 8
+      else
         local open = UI.guideOpen[blk.open]
         local h = takeHead(content)
         h.sid, h.open = blk.open, open and true or false
@@ -424,6 +450,7 @@ function UI.LayoutGuide()
             end
             y = y + 4
         end
+      end
     end
     for i = used.text + 1, #pool.text do pool.text[i]:Hide() end
     for i = used.icon + 1, #pool.icon do pool.icon[i]:Hide() end

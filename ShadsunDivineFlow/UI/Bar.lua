@@ -350,6 +350,28 @@ function B.Build()
     close:SetScript("OnEnter", function(self) W.ShowTip(self, "Fermer", "Masque la barre. Pour la rouvrir : /sdf ou le bouton de la minicarte.") end)
     close:SetScript("OnLeave", function() GameTooltip:Hide() end)
     bar.close = close
+    -- Replacer : position et taille par défaut (hors combat)
+    -- Reset: default position and size (out of combat)
+    local reset = W.IconButton(bar, "Interface\\Buttons\\UI-RefreshButton", "Replacer",
+        "Remet la barre à sa place et à sa taille par défaut (hors combat).", function()
+            if not B.ResetPosition() then combatRefusal("Impossible en combat.") end
+        end, B.STRIP_H)
+    reset.icon:SetTexCoord(0, 1, 0, 1)
+    bar.reset = reset
+    -- Afficher / masquer par une touche, aussi en combat (gestionnaire sécurisé)
+    -- Show / hide with a key, also in combat (secure handler)
+    local tg = CreateFrame("Button", "ShadsunDivineFlowToggle", UIParent, "SecureHandlerClickTemplate")
+    setRef(tg, "bar", bar)
+    tg:SetAttribute("_onclick", [[
+        local bar = self:GetFrameRef("bar")
+        if bar:IsShown() then bar:Hide() else bar:Show() end
+    ]])
+    tg:HookScript("OnClick", function()
+        ns.db.show = bar:IsShown() and true or false
+        if not InCombatLockdown() then B.ApplyVisibility() else B.pending = true end
+        ns.Fire("SETTINGS_CHANGED")
+    end)
+    B.toggleBtn = tg
     -- Réglages à gauche du titre ; icône du marteau, zoomée (sans le cercle doré)
     -- Settings left of the title; hammer icon, zoomed (without the gold ring)
     bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, B.STRIP_H)
@@ -379,9 +401,13 @@ function B.Build()
     bar.nowIcon = nowIcon
     -- Touche du bouton conseillé sur la grande icône (la même que sur la barre)
     -- Key of the suggested button on the big icon (same as on the bar)
-    local nowKey = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    nowKey:SetPoint("BOTTOMRIGHT", nowIcon, "BOTTOMRIGHT", -1, 2)
-    nowKey:SetJustifyH("RIGHT")
+    -- En grand, au centre de l'icône (doré, cerné de noir) : on ne peut pas
+    -- cliquer cette icône, sa touche doit donc se lire d'un coup d'œil.
+    -- Large, centred on the icon (gold, black outline).
+    local nowKey = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    nowKey:SetPoint("CENTER", nowIcon, "CENTER", 0, 0)
+    nowKey:SetJustifyH("CENTER")
+    nowKey:SetTextColor(1, 0.85, 0.25)
     bar.nowKey = nowKey
     bar.nowText = W.Text(bar, "GameFontNormal", nil, "LEFT")
     bar.whyText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
@@ -585,8 +611,10 @@ function B.Layout(w, h)
     bar.config:SetPoint("TOPLEFT", m.pad, m.stripY)
     bar.strip:ClearAllPoints()
     bar.strip:SetPoint("TOPLEFT", bar.config, "TOPRIGHT", 4, 0)
-    bar.strip:SetPoint("RIGHT", bar.close, "LEFT", -4, 0)
-    bar.strip.title:SetWidth(math.max(1, m.w - m.pad * 2 - B.STRIP_H - 30))
+    bar.reset:ClearAllPoints()
+    bar.reset:SetPoint("RIGHT", bar.close, "LEFT", -2, 0)
+    bar.strip:SetPoint("RIGHT", bar.reset, "LEFT", -4, 0)
+    bar.strip.title:SetWidth(math.max(1, m.w - m.pad * 2 - B.STRIP_H * 2 - 34))
     bar.strip.title:ClearAllPoints()
     bar.strip.title:SetPoint("LEFT", bar.config, "RIGHT", 6, 0)
     bar.strip.title:SetShown(m.w >= 170)
@@ -653,7 +681,7 @@ function B.Layout(w, h)
         wb.keyText:SetShown(m.watch >= 22)
         B.SetTimerFont(wb, m.watch)
     end
-    pcall(bar.nowKey.SetFont, bar.nowKey, font, U.Clamp(math.floor(m.icon * 0.32 + 0.5), 8, 14), "OUTLINE")
+    pcall(bar.nowKey.SetFont, bar.nowKey, font, U.Clamp(math.floor(m.icon * 0.5 + 0.5), 9, 28), "THICKOUTLINE")
     -- Barre utilitaire / utility row
     for i, b in ipairs(B.utils) do
         b:SetSize(m.util, m.util)
@@ -746,6 +774,7 @@ function B.ApplyClicks()
     for _, b in ipairs(B.slots) do b:RegisterForClicks(mode) end
     for _, b in ipairs(B.utils) do b:RegisterForClicks(mode) end
     if B.watchBtn then B.watchBtn:RegisterForClicks(mode) end
+    if B.toggleBtn then B.toggleBtn:RegisterForClicks(mode) end
     if B.frame then
         B.frame.prev:RegisterForClicks(mode)
         B.frame.next:RegisterForClicks(mode)
@@ -815,7 +844,7 @@ function B.Apply()
     bar:SetAttribute("page", 0)
     bar:SetAttribute("page", page)
     B.RefreshKeys()
-    if ns.db.show then bar:Show() else bar:Hide() end
+    B.ApplyVisibility()
     ns.Fire("SPELLS_CHANGED")
     return true
 end
@@ -850,8 +879,32 @@ end
 function B.SetShown(v)
     ns.db.show = v and true or false
     if not B.frame then return true end
+    return B.ApplyVisibility()
+end
+
+-- Affichage : masquée, toujours, ou seulement en combat. Le jeu applique
+-- lui-même la condition (pilote d'état), donc la barre apparaît aussi au
+-- début d'un combat, là où un add-on ne peut plus l'afficher.
+-- Visibility: hidden, always, or combat only, applied by the game itself
+-- (state driver), so the bar also appears when a fight starts.
+function B.VisibilityCondition()
+    if not ns.db.show then return "hide" end
+    if ns.db.visMode == "combat" then return "[combat] show; hide" end
+    return "show"
+end
+
+function B.ApplyVisibility()
+    local bar = B.frame
+    if not bar then return true end
     if InCombatLockdown() then B.pending = true; return false end
-    B.frame:SetShown(ns.db.show)
+    local cond = B.VisibilityCondition()
+    B.visCond = cond
+    if RegisterStateDriver then
+        if UnregisterStateDriver then pcall(UnregisterStateDriver, bar, "visibility") end
+        local ok = pcall(RegisterStateDriver, bar, "visibility", cond)
+        if ok then return true end
+    end
+    bar:SetShown(cond == "show")
     return true
 end
 
@@ -1077,6 +1130,12 @@ function B.Update()
     if wb and wb.spellKey and wb:IsShown() then
         pcall(updateCooldown, wb, wb.spellKey)
         pcall(tint, wb, wb.spellKey, st.t.hostile)
+        -- Touche du bouton Piété de la barre / key of the bar's Righteousness button
+        local lbl = ""
+        for _, sb in ipairs(B.slots) do
+            if sb.spellKey == wb.spellKey and sb:IsShown() then lbl = sb.keyText:GetText() or "" end
+        end
+        wb.keyText:SetText(lbl)
         if watch and watch.watch == wb.spellKey then
             wb:SetAlpha(1)
             setBorder(wb, ORANGE, pulse)
@@ -1099,6 +1158,16 @@ function B.Update()
             b.missing = need[k] and true or false
             if b.missing then setBorder(b, RED, pulse) else setBorder(b, BORDER_IDLE) end
         end
+    end
+    -- Mêmes couleurs sur les barres d'action du jeu / same colours on the game bars
+    if ns.GameBars then
+        local colors = {}
+        for k in pairs(need) do colors[k] = { RED[1], RED[2], RED[3], pulse } end
+        if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
+        if nxt and ns.db.showNext then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
+        if now then colors[now[1]] = { GREEN[1], GREEN[2], GREEN[3], pulse } end
+        local okG, errG = pcall(ns.GameBars.Paint, colors)
+        if not okG then ns.Diag.Error("barres du jeu", errG) end
     end
 end
 

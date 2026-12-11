@@ -17,6 +17,7 @@ for i = 1, 8 do K.LIST[#K.LIST + 1] = { id = "SLOT" .. i, button = "ShadsunDivin
 for i = 1, 8 do K.LIST[#K.LIST + 1] = { id = "UTIL" .. i, button = "ShadsunDivineFlowUtil" .. i, label = "Utilitaire " .. i, group = "util", n = i } end
 K.LIST[#K.LIST + 1] = { id = "PREV", button = "ShadsunDivineFlowPrev", label = "Situation précédente", short = "Situation <", group = "main" }
 K.LIST[#K.LIST + 1] = { id = "NEXT", button = "ShadsunDivineFlowNext", label = "Situation suivante", short = "Situation >", group = "util" }
+K.LIST[#K.LIST + 1] = { id = "TOGGLE", button = "ShadsunDivineFlowToggle", label = "Afficher / masquer la barre", short = "Afficher / masquer", group = "main" }
 K.byId = {}
 for _, k in ipairs(K.LIST) do K.byId[k.id] = k end
 

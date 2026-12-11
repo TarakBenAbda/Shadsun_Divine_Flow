@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 0.4.4 – décembre 2026
+- Nouveau : les mêmes couleurs sur tes propres barres d'action (vert = conseillé, bleu = suivant, orange = à surveiller, rouge = bénédiction, aura ou Épuration qui manque), là où tu as placé les mêmes sorts. Barres de Blizzard, Bartender4, Dominos et ElvUI. Un cadre coloré est posé par-dessus le bouton sans y toucher. Option « Couleurs aussi sur mes barres du jeu » (onglet Général).
+- Nouveau : affichage de la barre « Toujours » ou « Seulement en combat » (onglet Général). En combat seulement, c'est le jeu lui-même qui la fait apparaître au début du combat.
+- Nouveau : raccourci « Afficher / masquer la barre » (onglet Raccourcis), qui marche aussi en combat.
+- Nouveau : bouton « Replacer » à côté de X sur la barre : position et taille par défaut.
+- Grande icône « Maintenant » : la touche du bouton conseillé s'affiche en grand, au centre, en doré cerné de noir. Le bouton Piété « À surveiller » affiche aussi sa touche.
+- Guide : les six sections de la situation sont ouvertes par défaut (dont « Erreurs fréquentes » et « Pour jouer sans l'add-on », propres à chaque situation) ; les sections communes viennent sous le titre « Bases communes à toutes les situations », repliées. Les échos ne s'affichent qu'en Vindicte ; nouvelle section « La menace en Protection ».
+
 ## 0.4.3 – décembre 2026
 - Corrigé : en combat, la ligne des échos et l'alerte Épuration n'apparaissaient qu'après le combat.
   - Échos : un nombre lu avant le combat était repris tel quel alors qu'il est périmé dès le premier coup. En combat, seul un compte tenu pendant le combat vaut ; sinon la ligne s'affiche.

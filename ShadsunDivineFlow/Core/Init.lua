@@ -9,7 +9,7 @@ local addonName, ns = ...
 
 ns.name = addonName
 ns.title = "Shadsun Divine Flow"
-ns.version = "0.4.3"
+ns.version = "0.4.4"
 ns.author = "Tarak Ben Abda"        -- auteur du code (non affiché en jeu)
 ns.signature = "Créé par Shadsun"   -- signature visible dans l'interface / UI credit
 -- Logo de l'add-on (Media) : icône 64 px (bouclier et marteau), médaillon 128 px, logo 256 px.

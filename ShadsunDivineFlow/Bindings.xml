@@ -25,4 +25,5 @@
   <Binding name="CLICK ShadsunDivineFlowUtil8:LeftButton" category="ADDONS"/>
   <Binding name="CLICK ShadsunDivineFlowPrev:LeftButton" category="ADDONS"/>
   <Binding name="CLICK ShadsunDivineFlowNext:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowToggle:LeftButton" category="ADDONS"/>
 </Bindings>

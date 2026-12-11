@@ -19,6 +19,8 @@ local DEFAULTS = {
     lang = "auto",          -- auto | fr | en
     spec = "auto",          -- auto | ret | prot
     show = true,            -- barre affichée
+    visMode = "always",     -- always | combat (seulement en combat)
+    gameBars = true,        -- couleurs aussi sur les barres d'action du jeu
     locked = false,         -- barre verrouillée (pas de déplacement)
     utility = true,         -- barre utilitaire
     showNext = true,        -- ligne « Ensuite »
@@ -66,6 +68,7 @@ function DB.Sanitize(db)
     if db.lang ~= "fr" and db.lang ~= "en" then db.lang = "auto" end
     if db.spec ~= "ret" and db.spec ~= "prot" then db.spec = "auto" end
     if db.opener ~= "always" and db.opener ~= "never" then db.opener = "elite" end
+    if db.visMode ~= "combat" then db.visMode = "always" end
     db.consecMana = U.Clamp(db.consecMana, 0, 90)
     db.emergencyHP = U.Clamp(db.emergencyHP, 10, 60)
     db.bgAlpha = U.Clamp(db.bgAlpha, 0, 100)

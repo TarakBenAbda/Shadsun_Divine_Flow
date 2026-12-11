@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.4 – December 2026
+- New: the same colours on your own action bars (green = suggested, blue = next, orange = to watch, red = missing blessing, aura or Cleanse), where you placed the same spells. Blizzard bars, Bartender4, Dominos and ElvUI. A coloured frame is laid over the button without touching it. Option "Colours on my game bars too" (General tab).
+- New: bar display "Always" or "Combat only" (General tab). In combat-only mode, the game itself shows it when a fight starts.
+- New: "Show / hide the bar" key (Keys tab), which also works in combat.
+- New: "Reset" button next to X on the bar: default position and size.
+- Big "Now" icon: the suggested button's key is shown large, centred, in gold with a black outline. The "Watch" Righteousness button shows its key too.
+- Guide: the six situation sections are open by default (including "Common mistakes" and "Playing without the add-on", specific to each situation); the common sections come under the heading "Basics common to all situations", folded. Echoes only show for Retribution; new "Threat in Protection" section.
+
 ## 0.4.3 – December 2026
 - Fixed: in combat, the echo line and the Cleanse alert only showed after the fight.
   - Echoes: a count read before the fight was reused although it is stale after the first swing. In combat only a count kept during the fight counts; otherwise the line shows.

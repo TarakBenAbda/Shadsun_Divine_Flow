@@ -170,6 +170,20 @@ local function installGlobals()
         RegisterAddOnCategory = function(c) M.settingsCategory = c end,
     }
     _G.LibStub = nil
+    -- Pilote d'état du jeu (affichage selon [combat]) / game state driver
+    M.drivers = {}
+    function M.EvalDrivers()
+        for f, cond in pairs(M.drivers) do
+            local show = cond == "show" or (cond:find("[combat]", 1, true) ~= nil and (M.inFight or false))
+            local was = M.restricted
+            M.restricted = true
+            f:SetShown(show)
+            M.restricted = was
+        end
+    end
+    _G.RegisterStateDriver = function(f, attr, cond) if attr == "visibility" then M.drivers[f] = cond; M.EvalDrivers() end end
+    _G.UnregisterStateDriver = function(f, attr) if attr == "visibility" then M.drivers[f] = nil end end
+    _G.GetActionInfo = function(slot) local a = M.actions and M.actions[slot]; if a then return a[1], a[2] end end
 end
 
 local function loadAddon(sv)
@@ -434,6 +448,24 @@ local keyWanted = ""
 for _, b in ipairs(ns.Bar.slots) do if b.spellKey == nk then keyWanted = b.keyText.__text or "" end end
 check("Grande icône « Maintenant » : affiche la touche du bouton conseillé (la même que sur la barre)",
     nk ~= nil and barF.nowKey.__text == keyWanted, tostring(nk) .. " / " .. tostring(barF.nowKey.__text))
+check("Grande icône : touche en grand, au centre, contour épais", barF.nowKey.__point[1] == "CENTER"
+    and (barF.nowKey.__fontSize or 0) >= 14 and barF.nowKey.__fontFlags == "THICKOUTLINE", barF.nowKey.__fontSize)
+-- Couleurs sur les barres d'action du jeu / colours on the game's action bars
+local ab1 = M.CreateFrame("Button", "ActionButton1", UIParent); _G.ActionButton1 = ab1; rawset(ab1, "action", 7)
+local ab2 = M.CreateFrame("Button", "ActionButton2", UIParent); _G.ActionButton2 = ab2; rawset(ab2, "action", 8)
+M.actions = { [7] = { "spell", ns.Spells.CATALOG[nk].id }, [8] = { "spell", 642 } }
+ns.GameBars.Scan()
+tick(ns)
+local ov = ns.GameBars.overlays[ab1]
+check("Barres du jeu : le bouton qui contient le sort conseillé est encadré en vert, les autres non",
+    ov and ov:IsShown() and ov.__backdropBorder == nil and ov.__border and ov.__border[2] == 1
+    and not (ns.GameBars.overlays[ab2] and ns.GameBars.overlays[ab2]:IsShown()), ov and ov.__border and table.concat(ov.__border, ","))
+ns.db.gameBars = false
+tick(ns)
+check("Barres du jeu : option désactivée → plus aucun cadre", not ov:IsShown())
+ns.db.gameBars = true
+_G.ActionButton1, _G.ActionButton2, M.actions = nil, nil, nil
+ns.GameBars.Scan()
 
 -- Valeurs secrètes du client (vie, auras de la cible) / client secret values
 local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
@@ -894,27 +926,22 @@ local function headOf(title)
         if (h:GetText() or "") == title then return h end
     end
 end
-local hq, hm = headOf("Quand choisir cette situation"), headOf("Erreurs fréquentes")
-check("Guide : sections « Quand choisir », « Le déroulé » ouvertes, « Erreurs fréquentes » repliée (flèche dessinée, pas de caractère ▼ ▶)",
-    hq and hq.open and headOf("Le déroulé, étape par étape").open and hm and not hm.open
-    and hq.arrow.__rotation == -math.pi / 2 and hm.arrow.__rotation == 0
-    and not gt:find("▼", 1, true) and not gt:find("▶", 1, true) and gt:find("Ton sceau ajoute des dégâts sacrés", 1, true) ~= nil)
+local hq, hm, hs = headOf("Quand choisir cette situation"), headOf("Erreurs fréquentes"), headOf("Lire ton écran")
+check("Guide : les 6 sections de la situation ouvertes (dont « Erreurs fréquentes »), sections communes repliées (flèche dessinée, pas de ▼ ▶)",
+    hq and hq.open and headOf("Le déroulé, étape par étape").open and hm and hm.open and headOf("Pour jouer sans l'add-on").open
+    and hs and not hs.open and hq.arrow.__rotation == -math.pi / 2 and hs.arrow.__rotation == 0
+    and not gt:find("▼", 1, true) and not gt:find("▶", 1, true) and gt:find("Ton sceau ajoute des dégâts sacrés", 1, true) ~= nil
+    and gt:find("Laisser le sceau tomber", 1, true) ~= nil)
 check("Guide : chaque étape avec le nom du sort et son explication (Jugement)", gt:find("Jugement dès qu'il est prêt : gros dégâts", 1, true) ~= nil)
-check("Guide : partie commune (échos, Épuration)", gt:find("Courroux descellé et les échos", 1, true) and gt:find("Bénédictions, auras et Épuration", 1, true) ~= nil)
--- Ouvrir une section repliée / open a folded section
-local mh
-for i = 1, ns.UI.guideUsed.head do
-    if (ns.UI.guidePool.head[i]:GetText() or ""):find("Erreurs fréquentes", 1, true) then mh = ns.UI.guidePool.head[i] end
-end
-mh:Click()
-check("Guide : clic sur « Erreurs fréquentes » → section dépliée", guideTexts():find("Laisser le sceau tomber", 1, true) ~= nil)
+check("Guide : titre « Bases communes à toutes les situations » puis sections communes (échos en Vindicte, Épuration)",
+    gt:find("Bases communes à toutes les situations", 1, true) and gt:find("Courroux descellé et les échos", 1, true)
+    and gt:find("Bénédictions, auras et Épuration", 1, true) and not gt:find("La menace en Protection", 1, true))
+-- Ouvrir une section commune repliée / open a folded common section
+hs:Click()
+check("Guide : clic sur « Lire ton écran » → section dépliée", guideTexts():find("Un bouton grisé n'est pas utilisable", 1, true) ~= nil)
 check("Minuteurs : chiffres du jeu masqués sur les boutons (pas de chiffres superposés)", ns.Bar.slots[1].cd.__hideNums == true)
-mh = nil
-for i = 1, ns.UI.guideUsed.head do
-    if (ns.UI.guidePool.head[i]:GetText() or ""):find("Erreurs fréquentes", 1, true) then mh = ns.UI.guidePool.head[i] end
-end
-mh:Click()
-check("Guide : second clic → repliée", guideTexts():find("Laisser le sceau tomber", 1, true) == nil)
+headOf("Lire ton écran"):Click()
+check("Guide : second clic → repliée", guideTexts():find("Un bouton grisé n'est pas utilisable", 1, true) == nil)
 -- Info-bulle du jeu sur une icône / game tooltip on an icon
 local ic1 = ns.UI.guidePool.icon[1]
 ic1:GetScript("OnEnter")(ic1)
@@ -936,6 +963,8 @@ for i = 1, ns.UI.guideUsed.icon do
     if ic.tex.__desat ~= (not ns.Spells.Known(ic.key)) then allMatch = false end
     if not ns.Spells.Known(ic.key) then anyUnknown = true end
 end
+check("Guide Protection : section « La menace en Protection », pas de section sur les échos",
+    gt:find("La menace en Protection", 1, true) ~= nil and not gt:find("Courroux descellé et les échos", 1, true))
 check("Guide : sorts absents de ton grimoire grisés et signalés automatiquement (selon la spécialisation active)",
     allMatch and anyUnknown and gt:find("Pas dans tes sorts actuels", 1, true) ~= nil)
 sw.show:Click()
@@ -945,6 +974,28 @@ f.tabs:Select("diag")
 local rep = ns.UI.diagBox.edit.__text or ""
 check("Diagnostic : sorts connus, non trouvés, boutons, auras", rep:find("Connus :", 1, true) and rep:find("Non trouvés :", 1, true)
     and rep:find("Boutons :", 1, true) and rep:find("Tes auras :", 1, true))
+-- Affichage : seulement en combat, touche « Afficher / masquer », bouton Replacer
+-- Visibility: combat only, toggle key, reset button
+ns.db.visMode = "combat"; ns.Bar.ApplyVisibility()
+check("Affichage « Seulement en combat » : barre masquée hors combat", not bar:IsShown() and ns.Bar.visCond == "[combat] show; hide")
+M.inFight = true; M.EvalDrivers()
+check("Affichage « Seulement en combat » : la barre apparaît au début du combat (par le jeu)", bar:IsShown())
+M.inFight = false; M.EvalDrivers()
+ns.db.visMode = "always"; ns.Bar.ApplyVisibility()
+check("Affichage « Toujours » : barre affichée", bar:IsShown())
+check("Raccourci « Afficher / masquer la barre » dans la liste", ns.Keys.byId.TOGGLE ~= nil
+    and _G["BINDING_NAME_CLICK ShadsunDivineFlowToggle:LeftButton"] == "Afficher / masquer la barre")
+M.combat = true
+_G.ShadsunDivineFlowToggle:Click("LeftButton")
+check("Touche « Afficher / masquer » en combat : barre masquée (gestionnaire sécurisé)", not bar:IsShown() and ns.db.show == false)
+_G.ShadsunDivineFlowToggle:Click("LeftButton")
+check("Touche « Afficher / masquer » : de nouveau affichée", bar:IsShown() and ns.db.show == true)
+M.combat = false
+M.FireEvent("PLAYER_REGEN_ENABLED")
+bar:SetSize(300, 150)
+bar.reset:Click()
+check("Bouton « Replacer » (à côté de X) : taille et position par défaut", bar:GetWidth() == ns.Bar.WIDTH
+    and bar:GetHeight() == ns.Bar.HEIGHT and ns.db.windows.bar == nil and bar.reset.__point[2] == bar.close)
 -- Commandes
 SlashCmdList.SHADSUNDIVINEFLOW("")
 check("/sdf masque la barre", not bar:IsShown() and ns.db.show == false)

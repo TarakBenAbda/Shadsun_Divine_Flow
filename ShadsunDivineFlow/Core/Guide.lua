@@ -25,11 +25,18 @@ G.COMMON = {
         { "spell", "judgement", "Le Jugement « libère » l'énergie de ton sceau sur la cible : des dégâts instantanés et, selon le sceau, un effet posé sur la cible. Dans Forever, le Jugement ne consomme plus le sceau : tu n'as pas à le relancer après chaque Jugement. Sa recharge est courte ; chaque seconde où il reste prêt sans être lancé, ce sont des dégâts ou de la menace perdus." },
         { "p", "Les sceaux dont l'effet se lit sur la cible (Croisé, Sagesse) servent surtout en ouverture : on les juge une fois pour poser l'effet, puis on revient au sceau de dégâts ou de tank." },
     } },
-    { id = "c_echo", title = "Courroux descellé et les échos", items = {
+    { id = "c_echo", spec = "ret", title = "Courroux descellé et les échos", items = {
         { "p", "Courroux descellé est le dernier talent de l'arbre Vindicte. Chaque coup d'arme porté sous un sceau en met une copie de côté pendant 15 secondes, jusqu'à 3 copies. Le premier coup porté sous un autre sceau dépense toutes les copies : chacune redonne au sceau stocké sa chance normale de se déclencher." },
         { "spell", "command", "Le buff à regarder s'appelle Écho d'autorité : même icône que le Sceau d'autorité, avec un chiffre (1, 2 ou 3) dessus, à côté de l'icône du sceau dans tes buffs." },
         { "spell", "righteousness", "Le geste : à 3 échos, passe en Sceau de piété. Ton coup suivant libère les trois déclenchements d'Autorité d'un seul coup. Laisse partir ce coup, puis remets aussitôt le Sceau d'autorité pour recommencer à stocker." },
         { "p", "En combat, le jeu cache aux add-ons le nombre d'échos. Sous « Maintenant », la barre affiche donc la ligne « À 3 échos : appuie sur Sceau de piété », avec à sa gauche un bouton Sceau de piété cliquable, encadré en orange : c'est à toi de regarder le chiffre. Après ton passage en Piété, l'add-on attend la durée d'un coup de ton arme, puis te conseille de remettre l'Autorité." },
+    } },
+    { id = "c_threat", spec = "prot", title = "La menace en Protection", items = {
+        { "p", "En tank, chaque ennemi attaque celui qui lui a causé le plus de « menace ». Ton travail est d'en produire plus que tes alliés, sur chaque ennemi, du début à la fin du combat." },
+        { "spell", "rf", "Fureur vertueuse multiplie la menace de tes sorts sacrés. Elle doit être active en permanence ; la barre utilitaire la signale en rouge si elle manque." },
+        { "spell", "fury", "Sceau de fureur : le sceau du tank. Il te protège avec des boucliers d'absorption, et son Jugement force l'ennemi à t'attaquer : c'est aussi ta provocation." },
+        { "spell", "consecration", "Consécration : de la menace sur tous les ennemis autour de toi en même temps. Indispensable contre un groupe, à doser selon ton mana." },
+        { "p", "Si un ennemi part sur un allié, passe à la situation « Reprendre l'aggro » : Jugement sous Sceau de fureur pour le ramener tout de suite." },
     } },
     { id = "c_buffs", title = "Bénédictions, auras et Épuration", items = {
         { "p", "Une seule bénédiction et une seule aura comptent à la fois. La barre utilitaire encadre en rouge celles qui te manquent ; garde-les actives avant chaque combat." },
@@ -186,6 +193,9 @@ G.SIT.prot_emergency = {
 
 -- Texte d'un sort absent du grimoire / text for a spell not in your spellbook
 G.NOT_KNOWN = "Pas dans tes sorts actuels : talent, niveau requis, ou autre spécialisation."
+
+-- Titre placé avant les sections communes / heading before the common sections
+G.COMMON_TITLE = "Bases communes à toutes les situations"
 
 G.SECTIONS = {
     { "when", "Quand choisir cette situation" },
