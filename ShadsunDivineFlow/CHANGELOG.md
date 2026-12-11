@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.4.7 – décembre 2026
+- Corrigé : l'expiration du Sceau d'autorité passait inaperçue en combat. Quand le jeu ne donnait pas l'heure de fin du sceau, l'add-on le croyait permanent. Il prend maintenant la durée apprise (30 s) : à l'expiration, « Maintenant : Sceau d'autorité » revient.
+- Nouveau message « Plus de sceau actif : remets [icône] Sceau d'autorité » (aussi au centre de l'écran si les alertes sont activées), et « [icône] Sceau d'autorité se termine : remets-le » dans les 3 dernières secondes. En Protection, même chose avec le Sceau de fureur.
+- L'alerte du centre de l'écran se déplace : ouvre la fenêtre des réglages, elle s'affiche avec « tire pour déplacer ». « Replacer » la remet à sa place. Une seule alerte à la fois (la plus importante), et elle s'affiche aussi quand la barre est masquée.
+- Nouveau (onglet Raccourcis) : « Touches des boutons : Personnalisées / Les mêmes que mes barres du jeu ». Dans le second cas, chaque bouton et la grande icône affichent la touche de ton bouton de barre qui contient le même sort ; tu appuies sur ta touche habituelle.
+- Onglet Général : « Replacer la barre » tout en bas de la colonne de droite.
+
 ## 0.4.6 – décembre 2026
 - Nouveau : « Guidage au centre de l'écran » (onglet Général, désactivé par défaut). Grande icône du sort à lancer avec sa touche en grand, nom du sort, raison, et l'étape à surveiller avec ses icônes, au milieu de l'écran. Visible en combat ou avec une cible ennemie, aussi quand la barre est masquée. Il laisse passer les clics ; pour le déplacer, garde la fenêtre des réglages ouverte et tire-le. « Replacer » le remet à sa place.
 

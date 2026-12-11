@@ -494,10 +494,21 @@ function B.Build()
     B.ApplyAlpha()
 
     -- Alerte au centre de l'écran (non sécurisée) / centre-screen alert
-    local al = CreateFrame("Frame", nil, UIParent)
+    local al = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     al:SetSize(700, 40)
-    al:SetPoint("CENTER", 0, 170)
     al:SetFrameStrata("HIGH")
+    al:SetClampedToScreen(true)
+    al:SetMovable(true)
+    al:EnableMouse(false)
+    al:RegisterForDrag("LeftButton")
+    al:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    al:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local x, y = self:GetCenter()
+        local cx, cy = UIParent:GetCenter()
+        if x and cx then ns.db.windows.alert = { x = math.floor(x - cx + 0.5), y = math.floor(y - cy + 0.5) } end
+        B.PlaceAlert()
+    end)
     al.text = al:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     al.text:SetPoint("CENTER")
     al.text:SetTextColor(1, 0.82, 0.25)
@@ -509,6 +520,7 @@ function B.Build()
     end)
     B.alert = al
     B.lastBig = {}
+    B.PlaceAlert()
 
     -- Boucle de guidage (10 fois par seconde) / guidance loop
     local ticker = CreateFrame("Frame", nil, UIParent)
@@ -759,6 +771,8 @@ function B.ResetPosition()
     ns.db.scale.bar = nil
     B.RestorePosition()
     if ns.Hud then ns.Hud.Reset() end
+    ns.db.windows.alert = nil
+    B.PlaceAlert()
     if B.frame then B.frame.ApplyScale() end
     B.ResetSize()
     return true
@@ -872,9 +886,20 @@ function B.OnPage(value)
     ns.Fire("PAGE_CHANGED", page)
 end
 
+-- Touche affichée sur un bouton : la tienne (personnalisée) ou celle de ton
+-- bouton de barre du jeu qui contient le même sort (mode « barres du jeu »).
+-- Key shown on a button: custom, or the one of your game-bar button holding
+-- the same spell ("game bars" mode).
+function B.KeyLabel(b)
+    if ns.db.keyMode == "game" and b.spellKey and ns.GameBars then
+        return ns.GameBars.KeyOf(b.spellKey) or ""
+    end
+    return U.ShortKey(keyFor(b))
+end
+
 function B.RefreshKeys()
-    for _, b in ipairs(B.slots) do b.keyText:SetText(U.ShortKey(keyFor(b))) end
-    for _, b in ipairs(B.utils) do b.keyText:SetText(U.ShortKey(keyFor(b))) end
+    for _, b in ipairs(B.slots) do b.keyText:SetText(B.KeyLabel(b)) end
+    for _, b in ipairs(B.utils) do b.keyText:SetText(B.KeyLabel(b)) end
 end
 
 function B.SetShown(v)
@@ -912,13 +937,48 @@ end
 -- -----------------------------------------------------------------------------
 -- Guidage / guidance
 -- -----------------------------------------------------------------------------
+-- Position de l'alerte du centre (déplaçable, réglages ouverts)
+-- Centre alert position (movable while the settings are open)
+function B.PlaceAlert()
+    local al = B.alert
+    if not al then return end
+    local p = ns.db.windows.alert
+    al:ClearAllPoints()
+    al:SetPoint("CENTER", UIParent, "CENTER", p and p.x or 0, p and p.y or 170)
+end
+
+-- Réglages ouverts : l'alerte se montre avec un texte d'exemple et se tire.
+-- Settings open: the alert shows a sample text and can be dragged.
+function B.EditAlert(on)
+    local al = B.alert
+    if not al then return end
+    if on and ns.db.bigAlerts then
+        al.editing = true
+        al:EnableMouse(true)
+        al:SetBackdrop(W.PANEL_BACKDROP)
+        al:SetBackdropColor(0, 0, 0, 0.5)
+        al:SetBackdropBorderColor(W.GOLD[1], W.GOLD[2], W.GOLD[3], 0.8)
+        al.text:SetText(TR("Alerte au centre de l'écran (tire pour déplacer)"))
+        al.left = 1e9
+        al:SetAlpha(1)
+        al:Show()
+    elseif al.editing then
+        al.editing = nil
+        al:EnableMouse(false)
+        al:SetBackdrop(nil)
+        al.left = 0
+        al:Hide()
+    end
+end
+
 function B.ShowBig(msg, key)
+    if B.alert and B.alert.editing then return end
     if not ns.db.bigAlerts then return end
     local now = GetTime()
     key = key or msg
     if B.lastBig[key] and now - B.lastBig[key] < 6 then return end
     B.lastBig[key] = now
-    B.alert.text:SetText(TR(msg))
+    B.alert.text:SetText(msg)      -- déjà traduit, avec icônes / already translated, with icons
     B.alert.left = 2.2
     B.alert:SetAlpha(1)
     B.alert:Show()
@@ -1075,10 +1135,16 @@ function B.Update()
     local now, nxt, alerts = E.Evaluate(sit, st)
     B.last = { now = now, next = nxt, alerts = alerts, st = st }
     local pulse = 0.55 + 0.45 * math.abs(math.sin(st.now * 4))
+    -- Mode « barres du jeu » : touches relues (le sort d'un bouton change avec
+    -- la situation) / game-bar mode: keys refreshed every tick
+    if ns.db.keyMode == "game" then B.RefreshKeys() end
     if not visible then
         local watchH
         for _, a in ipairs(alerts) do if a.watch then watchH = a; break end end
         paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse)
+        for _, a in ipairs(alerts) do
+            if a.big then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
+        end
         if ns.Hud then
             local okH, errH = pcall(ns.Hud.Update, st, now, watchH)
             if not okH then ns.Diag.Error("guidage au centre", errH) end
@@ -1176,8 +1242,10 @@ function B.Update()
             setBorder(wb, BORDER_IDLE)
         end
     end
+    -- Une seule alerte au centre à la fois : la plus importante (la 1re)
+    -- Only one centre alert at a time: the most important (first)
     for _, a in ipairs(alerts) do
-        if a.big then B.ShowBig(a[1], a.key) end
+        if a.big then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
     end
     -- Utilitaire / utility
     local need = E.UtilityNeeds(B.spec, st)

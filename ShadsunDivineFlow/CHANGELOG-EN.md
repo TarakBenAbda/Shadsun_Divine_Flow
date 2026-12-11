@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.7 – December 2026
+- Fixed: Seal of Command expiry went unnoticed in combat. When the game gave no end time for the seal, the add-on thought it permanent. It now uses the learned duration (30 s): on expiry, "Now: Seal of Command" comes back.
+- New message "No seal up: reapply [icon] Seal of Command" (also in the centre of the screen if alerts are on), and "[icon] Seal of Command is ending: reapply it" in the last 3 seconds. In Protection, the same with Seal of Fury.
+- The centre-screen alert can be moved: open the settings window, it shows with "drag to move". "Reset" puts it back. Only one alert at a time (the most important), and it also shows when the bar is hidden.
+- New (Keys tab): "Button keys: Custom / Same as my game bars". In the second case, each button and the big icon show the key of your bar button holding the same spell; you press your usual key.
+- General tab: "Reset the bar" at the very bottom of the right column.
+
 ## 0.4.6 – December 2026
 - New: "Guidance in the centre of the screen" (General tab, off by default). Big icon of the spell to cast with its key in large, spell name, reason, and the step to watch with its icons, in the middle of the screen. Visible in combat or with an enemy target, also when the bar is hidden. Click-through; to move it, keep the settings window open and drag it. "Reset" puts it back.
 

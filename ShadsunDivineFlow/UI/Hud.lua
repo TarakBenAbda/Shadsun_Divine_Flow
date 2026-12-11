@@ -111,10 +111,12 @@ function H.Update(st, now, watch)
     local f = H.frame
     if not (ns.db and ns.db.hud) then
         if f then f:Hide() end
+        if ns.Bar.EditAlert then ns.Bar.EditAlert(editing()) end
         return
     end
     f = f or H.Build()
     local edit = editing()
+    if ns.Bar.EditAlert then ns.Bar.EditAlert(edit) end
     f:EnableMouse(edit and true or false)
     f.hint:SetShown(edit and true or false)
     f:SetBackdropColor(0, 0, 0, edit and 0.5 or 0)

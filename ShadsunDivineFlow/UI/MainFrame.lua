@@ -100,7 +100,12 @@ local function keyRow(parent, id, x, right, y)
     local row = { id = id, label = label, key = key, change = change, clear = clear, x = x, right = right }
     function row:Refresh()
         label:SetText(K.Short(id))
-        key:SetText(K.KeyText(id))
+        -- Mode « barres du jeu » : boutons 1-8 et utilitaires suivent tes barres
+        -- Game-bar mode: buttons 1-8 and utility follow your bars
+        local follows = ns.db.keyMode == "game" and (id:find("^SLOT") or id:find("^UTIL"))
+        key:SetText(follows and U.Color(U.colors.dim, TR("ta barre du jeu")) or K.KeyText(id))
+        change:SetEnabled(not follows)
+        clear:SetEnabled(not follows)
         change:SetText(frame.capturing == id and TR("Annuler") or TR("Changer"))
     end
     onRefresh(function() row:Refresh() end)
@@ -115,6 +120,7 @@ UI.SPEC_OPTIONS = { { "auto", "Automatique (talents)" }, { "ret", "Vindicte" }, 
 UI.OPENER_OPTIONS = { { "elite", "Croisé / Sagesse sur élites et boss" }, { "always", "Sur toutes les cibles" }, { "never", "Jamais" } }
 UI.CONSEC_OPTIONS = { { 0, "Toujours" }, { 20, "20 % de mana" }, { 30, "30 % de mana" }, { 40, "40 % de mana" }, { 50, "50 % de mana" } }
 UI.EMERG_OPTIONS = { { 25, "25 % de vie" }, { 30, "30 % de vie" }, { 35, "35 % de vie" }, { 40, "40 % de vie" }, { 50, "50 % de vie" } }
+UI.KEYMODE_OPTIONS = { { "custom", "Personnalisées" }, { "game", "Les mêmes que mes barres du jeu" } }
 UI.VIS_OPTIONS = { { "always", "Toujours" }, { "combat", "Seulement en combat" } }
 UI.LANG_OPTIONS = { { "auto", "Automatique" }, { "fr", "Français" }, { "en", "English" } }
 
@@ -154,12 +160,12 @@ local function buildGeneral(page)
     local reset = W.Button(page, "Replacer la barre", 160, 22, function()
         if ns.Bar.ResetPosition() then setStatus(TR("Barre replacée en bas au centre, taille d'origine.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
     end, "Remet la barre à sa place et à sa taille d'origine.")
-    reset:SetPoint("TOPLEFT", col2 + 2, -198)
+    reset:SetPoint("TOPLEFT", col2 + 2, -224)
     check(page, "Couleurs aussi sur mes barres du jeu", "gameBars", col2, -172,
         "Vert, bleu, orange et rouge aussi sur tes propres barres d'action, là où tu as placé les mêmes sorts. Fonctionne aussi quand la barre Divine Flow est masquée.", function()
             if ns.GameBars then ns.GameBars.Refresh() end
         end)
-    check(page, "Guidage au centre de l'écran", "hud", col2, -224,
+    check(page, "Guidage au centre de l'écran", "hud", col2, -198,
         "Grande icône du sort à lancer avec sa touche, « Maintenant » et l'étape à surveiller, au milieu de l'écran, en combat ou avec une cible ennemie. Fonctionne aussi quand la barre est masquée. Pour le déplacer : garde cette fenêtre ouverte et tire le panneau.")
     local vis = W.Select(page, half, "Affichage : ", UI.VIS_OPTIONS, function() return ns.db.visMode end, function(v)
         ns.db.visMode = v
@@ -230,11 +236,20 @@ local function buildKeys(page)
     local inner = WIDTH - 32
     local colW = math.floor((inner - 16) / 2)
     local x1, x2 = 16, 16 + colW + 16
+    -- Touches : personnalisées, ou celles de tes barres du jeu
+    -- Keys: custom, or those of your game bars
+    local mode = W.Select(page, inner, "Touches des boutons : ", UI.KEYMODE_OPTIONS, function() return ns.db.keyMode end, function(v)
+        ns.db.keyMode = v
+        ns.Bar.RefreshKeys()
+        UI.Refresh()
+    end, "Personnalisées : les touches choisies ci-dessous. Les mêmes que mes barres du jeu : chaque bouton affiche la touche de ton bouton de barre qui contient le même sort ; appuie sur ta touche habituelle, ta barre lance le sort (les couleurs t'indiquent lequel).")
+    mode:SetPoint("TOPLEFT", 16, -76)
+    onRefresh(function() mode:Refresh() end)
     local s1 = W.Section(page, "Barre principale", colW)
-    s1:SetPoint("TOPLEFT", x1, -76)
+    s1:SetPoint("TOPLEFT", x1, -108)
     local s2 = W.Section(page, "Barre utilitaire", colW)
-    s2:SetPoint("TOPLEFT", x2, -76)
-    local y1, y2 = -96, -96
+    s2:SetPoint("TOPLEFT", x2, -108)
+    local y1, y2 = -128, -128
     for _, k in ipairs(K.LIST) do
         if k.group == "main" then keyRow(page, k.id, x1, x1 + colW, y1); y1 = y1 - 26
         else keyRow(page, k.id, x2, x2 + colW, y2); y2 = y2 - 26 end

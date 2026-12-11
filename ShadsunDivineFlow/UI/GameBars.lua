@@ -123,6 +123,25 @@ function GB.Paint(colors)
     end
 end
 
+-- Touche affichée par le jeu sur ton bouton qui contient ce sort
+-- (« E », « s-R »…), ou nil / key shown by the game on your button
+function GB.KeyOf(key)
+    for _, btn in ipairs(GB.map[key] or {}) do
+        local hk = rawget(btn, "HotKey")
+        if not hk and btn.GetName then
+            local okN, name = pcall(btn.GetName, btn)
+            hk = okN and name and _G[name .. "HotKey"]
+        end
+        if hk and hk.GetText then
+            local ok, t = pcall(hk.GetText, hk)
+            t = ok and U.Plain(t)
+            -- « ● » = indicateur de portée sans touche / range dot without key
+            if type(t) == "string" and t ~= "" and t ~= RANGE_INDICATOR and t ~= "●" then return t end
+        end
+    end
+    return nil
+end
+
 function GB.Refresh()
     GB.Scan()
     if not (ns.db and ns.db.gameBars) then GB.Paint(nil) end

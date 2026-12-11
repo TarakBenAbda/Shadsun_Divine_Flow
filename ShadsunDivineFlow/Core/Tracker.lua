@@ -209,7 +209,17 @@ function T.Remember(instance, a)
     if key and a.duration and a.duration > 0 then T.LearnDuration(key, a.duration) end
     local e = key and S.CATALOG[key]
     if e and e.seal then
-        T.seal, T.sealExp, T.sealInst = key, (a.expires and a.expires > 0) and a.expires or 0, instance
+        -- Fin inconnue (le jeu ne la donne pas toujours) : durée apprise depuis
+        -- maintenant, jamais « permanent » — sinon l'expiration en combat
+        -- passait inaperçue (vu en 0.4.6). / Unknown end: learned duration from
+        -- now, never "permanent" (expiry went unnoticed in combat).
+        local exp = (a.expires and a.expires > 0) and a.expires or nil
+        if not exp then
+            local dur = T.Duration(key)
+            if T.seal == key and T.sealExp and T.sealExp > GetTime() then exp = T.sealExp
+            elseif dur > 0 then exp = GetTime() + dur end
+        end
+        T.seal, T.sealExp, T.sealInst = key, exp or 0, instance
     end
 end
 

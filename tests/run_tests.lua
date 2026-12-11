@@ -411,6 +411,42 @@ bar:SetAttribute("page", 3)
 check("Recharges effacées sans Cooldown:Clear() (absent du client)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 
+-- Sceau lu sans heure de fin, puis combat (lecture refusée) : l'expiration
+-- est vue grâce à la durée apprise (vu en 0.4.6 : jamais « remets le sceau »)
+do
+    local realIdx = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    ns.db.learned.dur.command = 30          -- durée réelle d'un sceau / real seal duration
+    ns.Tracker.seal, ns.Tracker.sealExp = nil, nil
+    M.combat, M.inFight = false, false
+    clearBuffs(); buff("Sceau d’autorité", { dur = 0, exp = 0 })
+    unit.target = { exists = true, hostile = true, hp = 3000, max = 3000 }
+    M.combat = false; bar:SetAttribute("page", 2)
+    cds = {}
+    tick(ns)
+    local realAuraX = _G.UnitAura
+    _G.UnitAura = function() error("restricted") end
+    M.combat, M.inFight = true, true
+    tick(ns)
+    check("Sceau sans heure de fin : toujours vu actif en combat juste après", ns.Bar.last.st.seal == "command")
+    M.time = M.time + 31
+    ns.Bar.lastBig = {}
+    tick(ns)
+    local hasSeal = false
+    for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "seal" then hasSeal = true end end
+    check("Sceau expiré en combat (durée apprise) : « Remets le Sceau d'autorité » et message « Plus de sceau actif »",
+        ns.Bar.last.st.seal == nil and nowKey(ns) == "command" and hasSeal, nowKey(ns))
+    _G.UnitAura = realAuraX
+    M.combat, M.inFight = false, false
+    clearBuffs(); tick(ns)
+end
+-- Alerte du centre déplaçable (réglages ouverts) / movable centre alert
+ns.db.bigAlerts = true; ns.db.hud = false
+ns.UI.Show(); tick(ns)
+check("Alerte du centre : visible et déplaçable quand la fenêtre des réglages est ouverte",
+    ns.Bar.alert:IsShown() and ns.Bar.alert.__mouse == true and (ns.Bar.alert.text.__text or ""):find("tire pour déplacer", 1, true) ~= nil)
+ns.UI.Hide(); tick(ns)
+check("Alerte du centre : masquée à la fermeture des réglages", not ns.Bar.alert:IsShown() and ns.Bar.alert.__mouse == false)
+
 -- Débuff retirable par Épuration (filtre HARMFUL|RAID) / dispellable debuff
 auras.player["HARMFUL|RAID"] = { { "Poison corrosif" } }
 tick(ns)
@@ -457,6 +493,18 @@ M.actions = { [7] = { "spell", ns.Spells.CATALOG[nk].id }, [8] = { "spell", 642 
 ns.GameBars.Scan()
 tick(ns)
 local ov = ns.GameBars.overlays[ab1]
+-- Touches « les mêmes que mes barres du jeu » / keys "same as my game bars"
+local hk1 = ab1:CreateFontString(nil, "OVERLAY", "NumberFontNormal"); hk1:SetText("E"); rawset(ab1, "HotKey", hk1)
+ns.db.keyMode = "game"
+tick(ns)
+local slotNk
+for _, b in ipairs(ns.Bar.slots) do if b.spellKey == nk and b:IsShown() then slotNk = b end end
+check("Touches « les mêmes que mes barres du jeu » : le bouton et la grande icône affichent la touche de ta barre (E)",
+    slotNk and slotNk.keyText.__text == "E" and barF.nowKey.__text == "E", slotNk and slotNk.keyText.__text)
+ns.db.keyMode = "custom"
+tick(ns)
+ns.Bar.RefreshKeys()
+check("Touches personnalisées : retour aux touches choisies dans la fenêtre", slotNk.keyText.__text ~= "E")
 check("Barres du jeu : le bouton qui contient le sort conseillé est encadré en vert, les autres non",
     ov and ov:IsShown() and ov.__backdropBorder == nil and ov.__border and ov.__border[2] == 1
     and not (ns.GameBars.overlays[ab2] and ns.GameBars.overlays[ab2]:IsShown()), ov and ov.__border and table.concat(ov.__border, ","))
@@ -479,9 +527,12 @@ ns.GameBars.Scan()
 ns.db.hud = true
 tick(ns)
 local hud = ns.Hud.frame
+local nkH = nowKey(ns)
+local keyH = ""
+for _, b in ipairs(ns.Bar.slots) do if b.spellKey == nkH and b:IsShown() then keyH = b.keyText.__text or "" end end
 check("Guidage au centre : grande icône du sort conseillé, sa touche en grand et « Maintenant »",
-    hud and hud:IsShown() and hud.icon.__tex == ns.Spells.Icon(nk) and hud.key.__text == keyWanted
-    and (hud.now.__text or ""):find(ns.Spells.Name(nk), 1, true) ~= nil, hud and hud.now.__text)
+    hud and hud:IsShown() and hud.icon.__tex == ns.Spells.Icon(nkH) and hud.key.__text == keyH
+    and (hud.now.__text or ""):find(ns.Spells.Name(nkH), 1, true) ~= nil, hud and hud.now.__text)
 check("Guidage au centre : laisse passer les clics (fenêtre des réglages fermée)", hud.__mouse == false)
 ns.UI.Show()
 tick(ns)
@@ -1014,6 +1065,12 @@ ns.db.visMode = "always"; ns.Bar.ApplyVisibility()
 check("Affichage « Toujours » : barre affichée", bar:IsShown())
 check("Raccourci « Afficher / masquer la barre » dans la liste", ns.Keys.byId.TOGGLE ~= nil
     and _G["BINDING_NAME_CLICK ShadsunDivineFlowToggle:LeftButton"] == "Afficher / masquer la barre")
+ns.db.keyMode = "game"; ns.UI.Refresh()
+local rowS1, rowT
+for _, r in ipairs(ns.UI.keyRows) do if r.id == "SLOT1" then rowS1 = r elseif r.id == "TOGGLE" then rowT = r end end
+check("Onglet Raccourcis, mode « barres du jeu » : boutons 1-8 « ta barre du jeu » (non modifiables), « Afficher / masquer » reste réglable",
+    (rowS1.key.__text or ""):find("ta barre du jeu", 1, true) and rowS1.change.__enabled == false and rowT.change.__enabled ~= false)
+ns.db.keyMode = "custom"; ns.UI.Refresh()
 M.combat = true
 _G.ShadsunDivineFlowToggle:Click("LeftButton")
 check("Touche « Afficher / masquer » en combat : barre masquée (gestionnaire sécurisé)", not bar:IsShown() and ns.db.show == false)

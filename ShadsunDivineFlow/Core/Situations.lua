@@ -57,6 +57,17 @@ local function dispelAlert(st, out)
     if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)", big = true, key = "dispel" } end
 end
 
+-- Sceau absent ou sur le point de finir : message (et alerte au centre si
+-- elle est activée). / Seal missing or about to end: message and alert.
+local function sealAlert(st, out, main)
+    if not (st.combat or st.t.hostile) then return end
+    if not st.seal then
+        out[#out + 1] = { "Plus de sceau actif : remets %s", icons = { main }, big = true, key = "seal" }
+    elseif st.seal == main and st.sealLeft and st.sealLeft < 3 then
+        out[#out + 1] = { "%s se termine : remets-le", icons = { main } }
+    end
+end
+
 -- Alertes communes à la Vindicte / shared Retribution alerts
 local function retAlerts(st, out)
     dispelAlert(st, out)
@@ -65,7 +76,7 @@ local function retAlerts(st, out)
     elseif st.seal == "righteousness" and st.echo > 0 then
         out[#out + 1] = { "Laisse partir un coup sous Piété, puis reviens en Autorité" }
     end
-    if not st.seal and (st.combat or st.t.hostile) then out[#out + 1] = { "Aucun sceau actif" } end
+    sealAlert(st, out, "command")
     -- À surveiller (le jeu cache le nombre d'échos) : ligne avec icônes et
     -- bouton Piété surligné ; puis, après Piété, un coup avant l'Autorité.
     -- Watch line (echo count hidden): icons and Righteousness button outlined.
@@ -84,7 +95,7 @@ local function protAlerts(st, out)
     if lowHP(st) and st.combat then
         out[#out + 1] = { "Vie basse : barre Urgence (Rempart de templier)", big = true, key = "low" }
     end
-    if not st.seal and (st.combat or st.t.hostile) then out[#out + 1] = { "Aucun sceau actif" } end
+    sealAlert(st, out, "fury")
 end
 
 -- -----------------------------------------------------------------------------
