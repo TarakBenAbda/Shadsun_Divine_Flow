@@ -405,6 +405,35 @@ check("Débuff retirable sur toi : Épuration en rouge dans l'utilitaire et mess
 auras.player["HARMFUL|RAID"] = {}
 tick(ns)
 check("Débuff retiré : Épuration plus signalée", not ns.Bar.utilNeed.cleanse)
+-- Alerte au centre de l'écran pour l'Épuration / centre-screen Cleanse alert
+ns.Bar.lastBig = {}
+auras.player["HARMFUL|RAID"] = { { "Poison corrosif" } }
+tick(ns)
+check("Débuff retirable : alerte aussi au centre de l'écran", ns.Bar.alert:IsShown()
+    and (ns.Bar.alert.text.__text or ""):find("Épuration", 1, true) ~= nil)
+auras.player["HARMFUL|RAID"] = {}
+tick(ns)
+-- En-tête : Réglages à gauche du titre ; texte qui suit la taille de la barre
+-- Header: settings left of the title; text follows the bar size
+local barF = ns.Bar.frame
+check("En-tête : bouton Réglages à gauche du titre « Divine Flow »",
+    barF.config.__point[1] == "TOPLEFT" and barF.strip.title.__point[2] == barF.config)
+ns.Bar.Layout(446, 222)
+local bigNow, bigLine = barF.nowText.__fontSize, barF.whyText.__fontSize
+ns.Bar.Layout(220, 120)
+local smallNow, smallLine = barF.nowText.__fontSize, barF.whyText.__fontSize
+check("Redimensionnement : le texte rapetisse avec les boutons (" .. tostring(bigNow) .. " → " .. tostring(smallNow) .. ")",
+    bigNow and smallNow and smallNow < bigNow and smallLine < bigLine and barF.nowText:GetWidth() <= 220)
+ns.Bar.Layout(446, 222)
+-- Touche du bouton conseillé sur la grande icône / key on the big icon
+ns.Bar.slots[1].keyText:SetText("1")
+cds = {}; clearBuffs()
+tick(ns)
+local nk = nowKey(ns)
+local keyWanted = ""
+for _, b in ipairs(ns.Bar.slots) do if b.spellKey == nk then keyWanted = b.keyText.__text or "" end end
+check("Grande icône « Maintenant » : affiche la touche du bouton conseillé (la même que sur la barre)",
+    nk ~= nil and barF.nowKey.__text == keyWanted, tostring(nk) .. " / " .. tostring(barF.nowKey.__text))
 
 -- Valeurs secrètes du client (vie, auras de la cible) / client secret values
 local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })

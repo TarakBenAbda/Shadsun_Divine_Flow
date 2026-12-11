@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 – December 2026
+- The text under the buttons (Now, reason, Next, Watch) now follows the bar size: its font grows and shrinks with the buttons instead of being cut off.
+- Big "Now" icon: shows the key of the suggested button (the same as on the bar). It cannot cast the spell itself: the game forbids an add-on from changing a button's spell in combat.
+- Header: Settings button left of the "Divine Flow" title, slightly larger, with the zoomed hammer icon (easier to see).
+- Debuff you can remove: the Cleanse alert also shows in the centre of the screen (at most every 6 seconds), besides the red button and the message.
+
 ## 0.4.1 – December 2026
 - Fixed: the "Watch: at 3 Echo of Command" line never showed in combat. The game answers "no echo" to the lookup by spell ID even with 3 echoes on screen; the add-on took that as "0 echoes". In combat only an echo instance actually found counts now; otherwise the count is unknown and the line is shown.
 - Fixed: squares before the guide titles (the game font lacks "▼ ▶"); replaced with the gold arrow of the dropdown lists.

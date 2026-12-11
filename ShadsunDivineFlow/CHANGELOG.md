@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.4.2 – décembre 2026
+- Le texte sous les boutons (Maintenant, raison, Ensuite, À surveiller) suit maintenant la taille de la barre : sa police grandit et rapetisse avec les boutons au lieu d'être coupée.
+- Grande icône « Maintenant » : affiche la touche du bouton conseillé (la même que sur la barre). Elle ne peut pas lancer le sort elle-même : le jeu interdit à un add-on de changer en combat le sort d'un bouton.
+- En-tête : bouton Réglages à gauche du titre « Divine Flow », un peu plus grand, avec l'icône du marteau zoomée (plus lisible).
+- Débuff que tu peux retirer : l'alerte Épuration s'affiche aussi au centre de l'écran (une fois toutes les 6 secondes au plus), en plus du bouton rouge et du message.
+
 ## 0.4.1 – décembre 2026
 - Corrigé : la ligne « À surveiller : à 3 Écho d'autorité » n'apparaissait jamais en combat. Le jeu répond « aucun écho » à la recherche par identifiant même quand 3 échos sont à l'écran ; l'add-on prenait cette réponse pour « 0 écho ». En combat, seule une instance d'écho réellement retrouvée compte maintenant ; sinon le nombre est inconnu et la ligne s'affiche.
 - Corrigé : carrés devant les titres du guide (la police du jeu n'a pas les caractères « ▼ ▶ ») ; remplacés par la flèche dorée des listes déroulantes.

@@ -344,7 +344,10 @@ function B.Build()
     close:SetScript("OnEnter", function(self) W.ShowTip(self, "Fermer", "Masque la barre. Pour la rouvrir : /sdf ou le bouton de la minicarte.") end)
     close:SetScript("OnLeave", function() GameTooltip:Hide() end)
     bar.close = close
-    bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, 16)
+    -- Réglages à gauche du titre ; icône du marteau, zoomée (sans le cercle doré)
+    -- Settings left of the title; hammer icon, zoomed (without the gold ring)
+    bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, B.STRIP_H)
+    bar.config.icon:SetTexCoord(0.2, 0.8, 0.2, 0.8)
 
     -- Boutons de la situation / situation buttons
     for i = 1, NS do
@@ -368,6 +371,12 @@ function B.Build()
     nowIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     nowIcon:Hide()
     bar.nowIcon = nowIcon
+    -- Touche du bouton conseillé sur la grande icône (la même que sur la barre)
+    -- Key of the suggested button on the big icon (same as on the bar)
+    local nowKey = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    nowKey:SetPoint("BOTTOMRIGHT", nowIcon, "BOTTOMRIGHT", -1, 2)
+    nowKey:SetJustifyH("RIGHT")
+    bar.nowKey = nowKey
     bar.nowText = W.Text(bar, "GameFontNormal", nil, "LEFT")
     bar.whyText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
     bar.nextText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT")
@@ -535,9 +544,16 @@ function B.Metrics(w, h)
     m.showUtil = (bottom - m.util - 4) >= (-m.textY)
     m.utilY = -(bottom - m.util)
     local textBottom = m.showUtil and (bottom - m.util - 6) or bottom
-    m.lines = U.Clamp(math.floor((textBottom - (-m.textY)) / 16), 0, 4)
-    if w < 220 then m.lines = math.min(m.lines, 2) end
-    m.icon = (m.lines >= 2) and math.min(34, m.lines * 16) or 0
+    -- Textes proportionnels aux boutons (vu en 0.4.1 : texte coupé quand la
+    -- barre rapetisse) / text scaled with the buttons
+    m.fontNow = U.Clamp(math.floor(m.slot * 0.27 + 0.5), 8, 16)
+    m.fontLine = U.Clamp(math.floor(m.slot * 0.23 + 0.5), 7, 14)
+    m.lineH = m.fontLine + 4
+    local nowH = m.fontNow + 4
+    local avail = textBottom - (-m.textY)
+    m.lines = 0
+    if avail >= nowH then m.lines = U.Clamp(1 + math.floor((avail - nowH) / m.lineH), 0, 4) end
+    m.icon = (m.lines >= 2) and math.min(math.floor(m.slot * 0.75), nowH + (m.lines - 1) * m.lineH) or 0
     return m
 end
 
@@ -550,13 +566,13 @@ function B.Layout(w, h)
     bar.close:ClearAllPoints()
     bar.close:SetPoint("TOPRIGHT", -2, -2)
     bar.config:ClearAllPoints()
-    bar.config:SetPoint("RIGHT", bar.close, "LEFT", 0, 0)
+    bar.config:SetPoint("TOPLEFT", m.pad, m.stripY)
     bar.strip:ClearAllPoints()
-    bar.strip:SetPoint("TOPLEFT", m.pad, m.stripY)
-    bar.strip:SetPoint("RIGHT", bar.config, "LEFT", -4, 0)
-    bar.strip.title:SetWidth(math.max(1, m.w - m.pad * 2 - 48))
+    bar.strip:SetPoint("TOPLEFT", bar.config, "TOPRIGHT", 4, 0)
+    bar.strip:SetPoint("RIGHT", bar.close, "LEFT", -4, 0)
+    bar.strip.title:SetWidth(math.max(1, m.w - m.pad * 2 - B.STRIP_H - 30))
     bar.strip.title:ClearAllPoints()
-    bar.strip.title:SetPoint("TOPLEFT", m.pad + 2, m.stripY - 3)
+    bar.strip.title:SetPoint("LEFT", bar.config, "RIGHT", 6, 0)
     bar.strip.title:SetShown(m.w >= 170)
     -- Ligne du haut / top row
     bar.specSel:SetShown(m.showSpec)
@@ -596,13 +612,21 @@ function B.Layout(w, h)
     bar.nowIcon:SetSize(math.max(1, m.icon), math.max(1, m.icon))
     bar.nowIcon:ClearAllPoints()
     bar.nowIcon:SetPoint("TOPLEFT", m.pad, m.textY)
-    local offs = { 0, -17, -33, -49 }
+    local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local yOff = 0
     for i, fs in ipairs(bar.lines) do
+        local px = (i == 1) and m.fontNow or m.fontLine
+        if fs.sdfFont ~= px then
+            fs.sdfFont = px
+            pcall(fs.SetFont, fs, font, px, "")
+        end
         fs:SetWidth(math.max(1, m.w - tx - m.pad))
         fs:ClearAllPoints()
-        fs:SetPoint("TOPLEFT", tx, m.textY + offs[i])
+        fs:SetPoint("TOPLEFT", tx, m.textY - yOff)
         fs:SetShown(i <= m.lines)
+        yOff = yOff + ((i == 1) and (m.fontNow + 4) or m.lineH)
     end
+    pcall(bar.nowKey.SetFont, bar.nowKey, font, U.Clamp(math.floor(m.icon * 0.32 + 0.5), 8, 14), "OUTLINE")
     -- Barre utilitaire / utility row
     for i, b in ipairs(B.utils) do
         b:SetSize(m.util, m.util)
@@ -961,8 +985,15 @@ function B.Update()
     if now and B.metrics and B.metrics.icon > 0 then
         bar.nowIcon:SetTexture(S.Icon(now[1]))
         bar.nowIcon:Show()
+        local keyLabel = ""
+        for _, b in ipairs(B.slots) do
+            if b.spellKey == now[1] and b:IsShown() then keyLabel = b.keyText:GetText() or "" end
+        end
+        bar.nowKey:SetText(keyLabel)
+        bar.nowKey:Show()
     else
         bar.nowIcon:Hide()
+        bar.nowKey:Hide()
     end
     -- Textes / text
     bar.whyText:SetText(now and U.Color("ffc8c8c8", TR(now[3])) or "")

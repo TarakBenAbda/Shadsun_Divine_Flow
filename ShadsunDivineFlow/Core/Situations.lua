@@ -52,7 +52,9 @@ local SWAP = { "righteousness", function(st) return st.seal == "command" and st.
 -- Débuff à retirer sur toi : en tête des messages
 -- Debuff to remove on you: first message
 local function dispelAlert(st, out)
-    if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)" } end
+    -- Aussi au centre de l'écran (une fois toutes les 6 s au plus)
+    -- Also in the centre of the screen (at most every 6 s)
+    if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)", big = true, key = "dispel" } end
 end
 
 -- Alertes communes à la Vindicte / shared Retribution alerts
