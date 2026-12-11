@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.2.2 – December 2026
+- New logo (Aurelia as a paladin, shield and hammer, purple and gold): minimap button, bar Settings button and add-on list icon, large medallion at the top left of the window (as in the other Shadsun add-ons), logo in Escape > Options > AddOns.
+- Install and update from the Shadsun Gold Lens app (Divine Flow page).
+
+## 0.2.1 – December 2026
+- Fixed: the bar stayed empty (situation "0", no buttons) and "<" / ">" raised a Lua error. The Forever client has no SetFrameRef method, so building the bar stopped. Frame references now go through Blizzard's SecureHandlerSetFrameRef; "<" and ">" use the bar (their parent) directly.
+- The specialisation saved by the 0.1.0 draft (Protection by default) is no longer kept: back to automatic from talents.
+- The situation list no longer shows "0" when no page is chosen yet.
+
+## 0.2.0 – December 2026
+- Complete rework of the 0.1.0 draft (static cheat sheet) into a combat bar added next to the game's action bars, without replacing them.
+- 8 situations: Retribution (Elite / boss, Solo / levelling, Several enemies, Control) and Protection (Single-target tank, Pack tank, Take aggro back, Emergency), based on the Wowhead WoW Forever 1.60.1 guides.
+- Clickable, bindable buttons (Escape > Key Bindings > AddOns, or the Key bindings tab): 8 situation buttons, 8 utility buttons, previous / next situation. Keys work in combat.
+- Situation picked from a dropdown out of combat; in combat with "<" and ">" or their keys (game secure handler).
+- Live guidance: suggested button in green, next in blue, reason shown, cooldowns, range and missing mana on buttons; centre-screen alerts (3 Unsealed Wrath echoes, Righteous Fury missing, low health, target on an ally).
+- Utility bar: blessings, auras, Cleanse, Blessing of Protection, Lay on Hands; red marker when an aura, a blessing or Righteous Fury is missing.
+- Automatic specialisation from talents, or picked manually.
+- Shadsun-style settings window: General, Key bindings, Situations (priority list of each situation) and Diagnostics tabs; Size - / + / 100 % buttons; minimap button; Escape > Options > AddOns entry; French and English.
+- Unlearned spells are left off the bars; the diagnostic report lists what was found in the spellbook.

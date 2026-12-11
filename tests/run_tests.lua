@@ -1,0 +1,682 @@
+-- =============================================================================
+-- Shadsun Divine Flow — tests/run_tests.lua
+-- Auteur : Tarak Ben Abda – décembre 2026
+-- FR : Tests hors jeu sous Lua 5.1 avec le client simulé strict (wowmock.lua).
+--      Ce n'est PAS le jeu : les gestionnaires sécurisés, le grimoire et les
+--      auras sont simulés. Usage : lua5.1 run_tests.lua [dossier de l'add-on]
+-- EN : Offline test runner (Lua 5.1, strict simulated client).
+-- =============================================================================
+local rprint = print
+rprint(string.rep("=", 70))
+rprint(" Shadsun Divine Flow — tests hors jeu / offline tests")
+rprint(" Auteur : Tarak Ben Abda")
+rprint(string.rep("=", 70))
+local HERE = (arg[0]:match("^(.*[/\\])") or "./")
+local ADDON = arg[1] or (HERE .. "../ShadsunDivineFlow")
+local M = dofile(HERE .. "wowmock.lua")
+local passed, failed, results = 0, 0, {}
+local function check(name, cond, detail)
+    if cond then passed = passed + 1; results[#results + 1] = "  OK    " .. name
+    else failed = failed + 1; results[#results + 1] = "  ÉCHEC " .. name .. (detail and (" — " .. tostring(detail)) or "") end
+end
+local function section(t) results[#results + 1] = "-- " .. t end
+
+-- -----------------------------------------------------------------------------
+-- Données simulées : paladine niveau 53, client français
+-- Simulated data: level 53 paladin, French client
+-- -----------------------------------------------------------------------------
+-- id → { nom français, icône } ; les identifiants propres à Forever sont
+-- volontairement inconnus de GetSpellInfo pour tester le secours par nom.
+local SPELLS = {
+    [20375] = { "Sceau d’autorité", 132347 }, [21084] = { "Sceau de piété", 132325 }, [21082] = { "Sceau du Croisé", 135924 },
+    [20166] = { "Sceau de sagesse", 135960 }, [20165] = { "Sceau de lumière", 135917 }, [20164] = { "Sceau de justice", 135971 },
+    [20271] = { "Jugement", 135959 }, [679] = { "Frappe sacrée", 135891 }, [26573] = { "Consécration", 135926 },
+    [24275] = { "Marteau de courroux", 132326 }, [879] = { "Exorcisme", 135903 }, [2812] = { "Colère divine", 135902 },
+    [20473] = { "Horion sacré", 135972 }, [20925] = { "Bouclier sacré", 135880 }, [853] = { "Marteau de la justice", 135963 },
+    [20066] = { "Repentir", 135942 }, [642] = { "Bouclier divin", 135896 }, [498] = { "Protection divine", 135954 },
+    [633] = { "Imposition des mains", 135928 }, [19750] = { "Éclair lumineux", 135907 }, [25780] = { "Fureur vertueuse", 135962 },
+    [19740] = { "Bénédiction de puissance", 135906 }, [19742] = { "Bénédiction de sagesse", 135970 }, [20217] = { "Bénédiction des rois", 135995 },
+    [7294] = { "Aura de vindicte", 135873 }, [465] = { "Aura de dévotion", 135893 }, [20218] = { "Aura de sainteté", 135934 },
+    [19746] = { "Aura de concentration", 135933 }, [4987] = { "Épuration", 135949 }, [1022] = { "Bénédiction de protection", 135964 },
+    [1044] = { "Bénédiction de liberté", 135968 }, [20216] = { "Faveur divine", 135915 },
+    [21183] = { "Jugement du Croisé", 135924 }, [20186] = { "Jugement de sagesse", 135960 }, [25771] = { "Longanimité", 136066 },
+}
+local NAME_ICON = {}
+for _, v in pairs(SPELLS) do NAME_ICON[v[1]] = v[2] end
+-- Sorts propres à Forever (inconnus par identifiant) / Forever-only spells
+NAME_ICON["Sceau de fureur"] = 135930; NAME_ICON["Rempart de templier"] = 135874
+NAME_ICON["Jugement rapide"] = 135961; NAME_ICON["Marteau du vertueux"] = 236253
+
+local RET_BOOK = { "Attaque", "Sceau d’autorité", "Sceau de piété", "Sceau du Croisé", "Sceau de sagesse", "Sceau de lumière",
+    "Jugement", "Frappe sacrée", "Consécration", "Marteau de courroux", "Exorcisme", "Colère divine", "Marteau de la justice",
+    "Repentir", "Bouclier divin", "Protection divine", "Imposition des mains", "Éclair lumineux", "Fureur vertueuse",
+    "Bénédiction de puissance", "Bénédiction de sagesse", "Bénédiction des rois", "Aura de vindicte", "Aura de dévotion",
+    "Aura de sainteté", "Épuration", "Bénédiction de protection", "Bénédiction de liberté", "Sceau de fureur", "Jugement rapide" }
+local book = RET_BOOK
+
+local unit, auras, cds, usable, nomana, bindings, cvars, talents
+local function resetWorld()
+    unit = {
+        player = { exists = true, hp = 9000, max = 9000, mana = 5000, maxMana = 5000, class = "PALADIN", level = 53 },
+        target = { exists = false },
+        targettarget = { exists = false },
+    }
+    auras = { player = { HELPFUL = {}, HARMFUL = {} }, target = { HELPFUL = {}, HARMFUL = {} } }
+    cds, usable, nomana = {}, {}, {}
+    cvars = { ActionButtonUseKeyDown = "1" }
+    talents = { 0, 5, 31 }
+end
+bindings = {}
+
+local function installGlobals()
+    M.ResetEvents()
+    M.timers = {}
+    M.combat = false
+    M.casts = {}
+    _G.CreateFrame = M.CreateFrame
+    _G.SecureHandlerSetFrameRef = M.SecureHandlerSetFrameRef
+    _G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    _G.tinsert = table.insert
+    _G.date = os.date
+    _G.GetTime = function() return M.time end
+    _G.debugstack = function() return "(pile simulée)" end
+    _G.print = function(...)
+        local t = {}
+        for i = 1, select("#", ...) do t[#t + 1] = tostring(select(i, ...)) end
+        M.printed[#M.printed + 1] = table.concat(t, " ")
+    end
+    _G.GetLocale = function() return M.locale end
+    _G.GetBuildInfo = function() return "1.60.1", "70938", "Nov 2026", 16001 end
+    _G.InCombatLockdown = function() return M.combat end
+    _G.IsShiftKeyDown = function() return M.shift end
+    _G.IsControlKeyDown = function() return M.ctrl end
+    _G.IsAltKeyDown = function() return M.alt end
+    _G.C_Timer = { After = function(_, fn) table.insert(M.timers, fn) end }
+    _G.GetCVar = function(n) return cvars[n] end
+    _G.GetCVarBool = function(n) return cvars[n] == "1" end
+    _G.ReloadUI = function() M.reloaded = true end
+    _G.PlaySound = function() M.sounds = (M.sounds or 0) + 1 end
+    _G.SOUNDKIT = { RAID_WARNING = 8959 }
+    -- Raccourcis / bindings
+    _G.GetBindingKey = function(action)
+        local out = {}
+        for k, a in pairs(bindings) do if a == action then out[#out + 1] = k end end
+        table.sort(out)
+        return unpack(out)
+    end
+    _G.GetBindingAction = function(k) return bindings[k] or "" end
+    _G.GetBindingText = function(k) return k end
+    _G.GetBindingName = function(a) return ({ TOGGLEWORLDMAP = "Ouvrir la carte" })[a] or a end
+    _G.SetBinding = function(k, a)
+        if M.combat then error("mock: SetBinding bloqué en combat") end
+        bindings[k] = a
+        M.FireEvent("UPDATE_BINDINGS")
+        return true
+    end
+    _G.SaveBindings = function() M.savedBindings = (M.savedBindings or 0) + 1 end
+    _G.GetCurrentBindingSet = function() return 2 end
+    -- Sorts / spells (ancienne API seulement : C_Spell absent comme en Classic)
+    _G.GetSpellInfo = function(s)
+        if type(s) == "number" then local v = SPELLS[s]; if v then return v[1], nil, v[2], 0, 0, 0, s end return nil end
+        for _, n in ipairs(book) do if n == s then return n, nil, NAME_ICON[n] or 134400 end end
+        return nil
+    end
+    _G.GetSpellTexture = function(s)
+        if type(s) == "number" then local v = SPELLS[s]; return v and v[2] end
+        return NAME_ICON[s]
+    end
+    _G.GetSpellCooldown = function(s) local c = cds[s]; if c then return c[1], c[2], 1 end return 0, 0, 1 end
+    _G.IsUsableSpell = function(s) if nomana[s] then return false, true end return usable[s] ~= false, false end
+    _G.IsSpellInRange = function() return 1 end
+    _G.BOOKTYPE_SPELL = "spell"
+    _G.GetNumSpellTabs = function() return 2 end
+    _G.GetSpellTabInfo = function(tab)
+        if tab == 1 then return "Général", 0, 0, 1 end
+        return "Paladin", 0, 1, #book - 1
+    end
+    _G.GetSpellBookItemName = function(i) return book[i] end
+    _G.GetSpellBookItemInfo = function(i) return "SPELL", nil end
+    _G.GetTalentTabInfo = function(i) return "Onglet " .. i, 0, talents[i] or 0, "fond" end
+    -- Unités / units
+    local function u(n) return unit[n] or { exists = false } end
+    _G.UnitClass = function() return "Paladin", u("player").class end
+    _G.UnitLevel = function() return 53 end
+    _G.UnitExists = function(n) return u(n).exists end
+    _G.UnitIsDeadOrGhost = function(n) return u(n).dead or false end
+    _G.UnitIsDead = _G.UnitIsDeadOrGhost
+    _G.UnitCanAttack = function(_, n) return u(n).hostile or false end
+    _G.UnitHealth = function(n) return u(n).hp or 0 end
+    _G.UnitHealthMax = function(n) return u(n).max or 0 end
+    _G.UnitPower = function(n) return u(n).mana or 0 end
+    _G.UnitPowerMax = function(n) return u(n).maxMana or 0 end
+    _G.UnitClassification = function(n) return u(n).classif or "normal" end
+    _G.UnitCreatureType = function(n) return u(n).ctype end
+    _G.UnitIsUnit = function(a, b) return a == "targettarget" and b == "player" and u("targettarget").isPlayer or false end
+    _G.UnitAffectingCombat = function() return M.inFight or false end
+    _G.UnitAura = function(n, i, filter)
+        local list = auras[n] and auras[n][filter or "HELPFUL"] or {}
+        local a = list[i]
+        if not a then return nil end
+        return a[1], a.icon or NAME_ICON[a[1]] or 134400, a.count or 0, nil, 0, 0, a.src or "player", false, false, a.id
+    end
+    _G.UIParent = M.CreateFrame("Frame", "UIParent")
+    rawset(UIParent, "__right", 1280); rawset(UIParent, "__top", 720)
+    _G.Minimap = M.CreateFrame("Frame", "Minimap"); Minimap:SetSize(140, 140)
+    _G.UISpecialFrames = {}
+    _G.SlashCmdList = {}
+    _G.GameTooltip = M.CreateFrame("GameTooltip", "GameTooltip", UIParent, "GameTooltipTemplate")
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function(c) M.settingsCategory = c end,
+    }
+    _G.LibStub = nil
+end
+
+local function loadAddon(sv)
+    _G.ShadsunDivineFlowDB = sv
+    local ns = {}
+    local toc = assert(io.open(ADDON .. "/ShadsunDivineFlow.toc")):read("*a")
+    for line in toc:gmatch("[^\r\n]+") do
+        if not line:match("^#") and line:match("%.lua$") then
+            local path = ADDON .. "/" .. line:gsub("\\", "/")
+            local chunk, err = loadfile(path)
+            if not chunk then error("chargement " .. path .. " : " .. err) end
+            chunk("ShadsunDivineFlow", ns)
+        end
+    end
+    return ns
+end
+
+local function boot(sv)
+    installGlobals()
+    M.printed = {}
+    local ns = loadAddon(sv)
+    M.FireEvent("ADDON_LOADED", "ShadsunDivineFlow")
+    M.FireEvent("PLAYER_LOGIN")
+    M.RunTimers()
+    return ns
+end
+
+local function tick(ns) M.time = M.time + 0.2; ns.Bar.Update() end
+local function setTarget(t) unit.target = t; unit.target.exists = true end
+local function buff(name, extra) local a = extra or {}; a[1] = name; table.insert(auras.player.HELPFUL, a) end
+local function clearBuffs() auras.player.HELPFUL = {} end
+local function nowKey(ns) return ns.Bar.last and ns.Bar.last.now and ns.Bar.last.now[1] end
+local function nextKey(ns) return ns.Bar.last and ns.Bar.last.next and ns.Bar.last.next[1] end
+local function slotOf(ns, key)
+    for i, b in ipairs(ns.Bar.slots) do if b.spellKey == key then return b, i end end
+end
+
+-- =============================================================================
+-- 1. Chargement / loading
+-- =============================================================================
+section("Chargement")
+resetWorld()
+local okBoot, ns = pcall(boot, { point = "CENTER", x = 0, y = -190, hidden = false, spec = "prot", ret = 2, scale = 0.8 })
+check("Chargement complet (ordre du .toc, ADDON_LOADED, PLAYER_LOGIN)", okBoot, ns)
+if not okBoot then for _, r in ipairs(results) do rprint(r) end os.exit(1) end
+check("Réglages du brouillon 0.1.0 nettoyés (clés retirées, schéma 1, spécialisation automatique)", ns.db.point == nil and ns.db.ret == nil and ns.db.schema == 1
+    and ns.db.spec == "auto" and type(ns.db.scale) == "table")
+check("Brouillon en Protection : retour en automatique, Vindicte selon les talents", ns.Bar.spec == "ret")
+check("Barre complète construite (bouton Réglages, 8 boutons, textes)", _G.ShadsunDivineFlowBar and _G.ShadsunDivineFlowBar.config ~= nil
+    and _G.ShadsunDivineFlowBar.infoText ~= nil and ns.Bar.page == 1)
+check("Liste des situations : jamais « 0 » affiché", not (_G.ShadsunDivineFlowBar.sitSel.label.__text or ""):find("0", 1, true))
+check("Commande /sdf, Options > AddOns, minicarte, compartiment", type(SlashCmdList.SHADSUNDIVINEFLOW) == "function"
+    and M.settingsCategory ~= nil and _G.LibDBIcon10_ShadsunDivineFlow ~= nil and type(ShadsunDivineFlow_OnAddonCompartmentClick) == "function")
+check("Libellés des 18 raccourcis dans la liste du jeu", _G["BINDING_NAME_CLICK ShadsunDivineFlowSlot1:LeftButton"] == "Bouton 1"
+    and _G["BINDING_NAME_CLICK ShadsunDivineFlowNext:LeftButton"] == "Situation suivante" and BINDING_HEADER_SHADSUNDIVINEFLOW ~= nil)
+local bar = _G.ShadsunDivineFlowBar
+check("Barre sécurisée créée avec 8 boutons et 8 utilitaires", bar ~= nil and _G.ShadsunDivineFlowSlot8 ~= nil and _G.ShadsunDivineFlowUtil8 ~= nil)
+check("Aucune erreur interne au démarrage", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+
+-- =============================================================================
+-- 2. Grimoire / spellbook
+-- =============================================================================
+section("Grimoire")
+local S = ns.Spells
+check("Sort reconnu par identifiant (Jugement)", S.Known("judgement") and S.Name("judgement") == "Jugement")
+check("Apostrophe typographique du client acceptée (Sceau d’autorité)", S.Known("command") and S.Name("command") == "Sceau d’autorité")
+check("Sort Forever reconnu par son nom de secours (Sceau de fureur)", S.Known("fury") and S.Name("fury") == "Sceau de fureur")
+check("Sort non appris non reconnu (Rempart de templier, Bouclier sacré)", not S.Known("bulwark") and not S.Known("holyShield"))
+check("Spécialisation automatique selon les talents : Vindicte (31 points)", ns.Engine.DetectSpec() == "ret")
+
+-- =============================================================================
+-- 3. Barre et situations / bar and situations
+-- =============================================================================
+section("Barre et situations")
+check("Spécialisation Vindicte : pages 1 à 4", bar:GetAttribute("first") == 1 and bar:GetAttribute("last") == 4)
+check("Page mémorisée restaurée (0.1.0 : V2 non reprise, page 1 par défaut)", ns.Bar.page == 1)
+local s1 = ns.Situations.Get(1)
+check("Page 1 : boutons = sorts connus de la situation, dans l'ordre", _G.ShadsunDivineFlowSlot1:GetAttribute("spell") == "Sceau du Croisé"
+    and _G.ShadsunDivineFlowSlot2:GetAttribute("spell") == "Sceau d’autorité" and _G.ShadsunDivineFlowSlot1:GetAttribute("type") == "spell")
+check("Contenu des boutons posé par le gestionnaire sécurisé", M.restrictedRuns > 0)
+_G.ShadsunDivineFlowSlot4:Click("LeftButton", true)
+check("Clic sur un bouton : lance le sort du bouton (Jugement)", M.casts[#M.casts] == "Jugement")
+check("Clics enregistrés selon ActionButtonUseKeyDown (appui)", _G.ShadsunDivineFlowSlot1.__clicks[1] == "AnyDown")
+-- Liste déroulante de situation hors combat
+bar.sitSel:Click()
+check("Liste des situations : 4 situations de Vindicte", ns.W.Menu.frame:IsShown() and ns.W.Menu.Find("Plusieurs ennemis") ~= nil
+    and ns.W.Menu.Find("Tank pack") == nil and ns.W.Menu.Find("Élite / boss").check:IsShown())
+ns.W.Menu.Find("Plusieurs ennemis"):Click()
+check("Choix dans la liste : page 3 affichée en un clic", ns.Bar.page == 3 and ns.db.page.ret == 3
+    and _G.ShadsunDivineFlowSlot4:GetAttribute("spell") == "Consécration")
+-- Combat : < et > fonctionnent (gestionnaire sécurisé), la liste refuse
+M.combat = true
+local okNext = pcall(function() _G.ShadsunDivineFlowNext:Click("LeftButton", true) end)
+check("En combat : « > » passe à la page suivante (environnement sécurisé)", okNext and ns.Bar.page == 4)
+_G.ShadsunDivineFlowNext:Click("LeftButton", true)
+check("En combat : « > » boucle de la dernière à la première page", ns.Bar.page == 1)
+_G.ShadsunDivineFlowPrev:Click("LeftButton", true)
+check("En combat : « < » revient à la dernière page", ns.Bar.page == 4)
+local okSel = pcall(function() bar.sitSel:Click(); ns.W.Menu.Find("Solo / leveling"):Click() end)
+check("En combat : la liste refuse sans erreur et explique quoi faire", okSel and ns.Bar.page == 4 and M.printed[#M.printed]:find("« < »", 1, true) ~= nil)
+local okApply = pcall(ns.Bar.Apply)
+check("En combat : la mise à jour des boutons est différée", okApply and ns.Bar.pending == true)
+M.combat = false
+M.FireEvent("PLAYER_REGEN_ENABLED")
+check("Fin du combat : mise à jour différée appliquée", not ns.Bar.pending)
+check("Aucune erreur interne (barre)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+
+-- =============================================================================
+-- 4. Guidage Vindicte / Retribution guidance
+-- =============================================================================
+section("Guidage Vindicte")
+bar:SetAttribute("page", 1)
+tick(ns)
+check("Sans cible : seul le sceau est conseillé (Sceau d'autorité)", nowKey(ns) == "command")
+setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+tick(ns)
+check("Élite sans debuff : ouverture Sceau du Croisé", nowKey(ns) == "crusader")
+check("Bouton conseillé en surbrillance verte", slotOf(ns, "crusader").glow:IsShown())
+buff("Sceau du Croisé")
+tick(ns)
+check("Croisé actif : Jugement pour poser le debuff", nowKey(ns) == "judgement")
+auras.target.HARMFUL = { { "Jugement du Croisé" } }
+cds["Jugement"] = { M.time, 8 }
+clearBuffs(); buff("Sceau du Croisé")
+tick(ns)
+check("Debuff posé : retour au Sceau d'autorité", nowKey(ns) == "command")
+check("« Ensuite » : Frappe sacrée", nextKey(ns) == "strike")
+clearBuffs(); buff("Sceau d’autorité")
+tick(ns)
+check("Autorité active, Jugement en recharge : Frappe sacrée", nowKey(ns) == "strike")
+cds["Frappe sacrée"] = { M.time, 10 }
+buff("Écho d'autorité", { count = 3 })
+tick(ns)
+check("3 échos (Courroux descellé) : Sceau de piété conseillé", nowKey(ns) == "righteousness")
+check("3 échos : alerte au centre de l'écran", ns.Bar.alert:IsShown() and (ns.Bar.alert.text.__text or ""):find("3 échos") ~= nil)
+clearBuffs(); buff("Sceau de piété"); buff("Écho d'autorité", { count = 3 })
+tick(ns)
+check("Sous Piété avec échos : on attend le coup (pas de retour en Autorité)", nowKey(ns) ~= "command"
+    and (bar.infoText.__text or ""):find("Laisse partir un coup", 1, true) ~= nil)
+clearBuffs(); buff("Sceau de piété")
+tick(ns)
+check("Échos dépensés : retour en Sceau d'autorité", nowKey(ns) == "command")
+-- Échos reconnus par l'icône du sceau si le nom diffère
+clearBuffs(); buff("Sceau d’autorité"); buff("Nom inattendu", { count = 3, icon = 132347 })
+tick(ns)
+check("Échos reconnus aussi par l'icône du Sceau d'autorité", ns.Bar.last.st.echo == 3)
+clearBuffs(); buff("Sceau d’autorité")
+cds = {}
+unit.target.hp = 8000
+tick(ns)
+check("Jugement prêt : priorité au Jugement", nowKey(ns) == "judgement")
+cds["Jugement"] = { M.time, 8 }
+tick(ns)
+check("Cible sous 20 % : Marteau de courroux", nowKey(ns) == "wrath")
+-- Monstre normal en Solo : pas d'ouverture au Croisé
+bar:SetAttribute("page", 2)
+cds = {}
+auras.target.HARMFUL = {}
+setTarget({ hostile = true, hp = 3000, max = 3000, classif = "normal", ctype = "Mort-vivant" })
+clearBuffs(); buff("Sceau d’autorité")
+tick(ns)
+check("Solo : Jugement direct, pas de Croisé", nowKey(ns) == "judgement")
+cds["Jugement"] = { M.time, 8 }; cds["Frappe sacrée"] = { M.time, 9 }
+tick(ns)
+check("Mort-vivant : Exorcisme conseillé", nowKey(ns) == "exorcism")
+-- Mana bas en AoE
+bar:SetAttribute("page", 3)
+cds = { ["Jugement"] = { M.time, 8 } }
+unit.player.mana = 800
+M.inFight = true
+tick(ns)
+check("Plusieurs ennemis, mana bas : Consécration écartée et signalée", nowKey(ns) ~= "consecration"
+    and ns.Bar.last.alerts[#ns.Bar.last.alerts][1]:find("Mana bas") ~= nil)
+unit.player.mana = 5000
+tick(ns)
+check("Plusieurs ennemis, mana suffisant : Consécration", nowKey(ns) == "consecration")
+M.inFight = false
+-- Utilitaire : aura et bénédiction absentes
+check("Utilitaire : bénédiction et aura absentes signalées", ns.Bar.utils[1].missing and ns.Bar.utils[4].missing)
+buff("Bénédiction de puissance supérieure"); buff("Aura de vindicte")
+tick(ns)
+check("Utilitaire : bénédiction supérieure et aura reconnues", not ns.Bar.utils[1].missing and not ns.Bar.utils[4].missing)
+check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+
+-- =============================================================================
+-- 5. Protection
+-- =============================================================================
+section("Protection")
+book = { "Attaque", "Sceau d’autorité", "Sceau de piété", "Sceau du Croisé", "Sceau de sagesse", "Jugement", "Frappe sacrée",
+    "Consécration", "Marteau de courroux", "Exorcisme", "Colère divine", "Marteau de la justice", "Bouclier divin",
+    "Imposition des mains", "Éclair lumineux", "Fureur vertueuse", "Bénédiction de sagesse", "Bénédiction des rois",
+    "Aura de vindicte", "Aura de dévotion", "Épuration", "Bénédiction de protection", "Sceau de fureur", "Jugement rapide",
+    "Bouclier sacré", "Rempart de templier", "Marteau du vertueux" }
+talents = { 0, 31, 5 }
+ns.db.spec = "auto"
+ns.Bar.Apply()
+check("Talents Protection : barres de Protection (pages 5 à 8)", ns.Bar.spec == "prot" and bar:GetAttribute("first") == 5 and ns.Bar.page == 5)
+check("Sorts Forever par nom : Rempart, Marteau du vertueux", S.Known("bulwark") and S.Known("hotr"))
+check("Barre utilitaire Protection : Fureur vertueuse en premier", ns.Bar.utils[1].spellKey == "rf")
+clearBuffs(); cds = {}; auras.target.HARMFUL = {}
+setTarget({ hostile = true, hp = 90000, max = 90000, classif = "worldboss" })
+M.inFight = true
+tick(ns)
+check("Fureur vertueuse absente : alerte et bouton utilitaire signalé", ns.Bar.utils[1].missing
+    and ns.Bar.last.alerts[1][1]:find("Fureur vertueuse") ~= nil)
+check("Boss : ouverture Sceau de sagesse", nowKey(ns) == "wisdom")
+buff("Fureur vertueuse"); buff("Sceau de sagesse")
+tick(ns)
+check("Sagesse active : Jugement pour le debuff", nowKey(ns) == "judgement")
+auras.target.HARMFUL = { { "Jugement de sagesse" } }
+cds["Jugement"] = { M.time, 8 }
+tick(ns)
+check("Debuff posé : Sceau de fureur", nowKey(ns) == "fury")
+clearBuffs(); buff("Fureur vertueuse"); buff("Sceau de fureur")
+tick(ns)
+check("Fureur active : Consécration (mana suffisant)", nowKey(ns) == "consecration")
+cds["Consécration"] = { M.time, 8 }
+tick(ns)
+check("Puis Bouclier sacré", nowKey(ns) == "holyShield")
+-- Reprendre l'aggro
+bar:SetAttribute("page", 7)
+cds = {}
+unit.targettarget = { exists = true, isPlayer = false }
+tick(ns)
+check("Cible sur un allié : Jugement de provocation et alerte", nowKey(ns) == "judgement" and ns.Bar.last.alerts[1][1]:find("allié") ~= nil)
+cds["Jugement"] = { M.time, 8 }
+tick(ns)
+check("Jugement en recharge : Jugement rapide", nowKey(ns) == "swift")
+-- Urgence
+bar:SetAttribute("page", 8)
+unit.targettarget = { exists = true, isPlayer = true }
+unit.player.hp = 2500
+tick(ns)
+check("Vie basse : Rempart de templier", nowKey(ns) == "bulwark")
+table.insert(auras.player.HARMFUL, { "Longanimité" })
+unit.player.hp = 1200
+cds["Rempart de templier"] = { M.time, 240 }
+tick(ns)
+check("Longanimité : pas de Bouclier divin, Imposition des mains en dernier recours", nowKey(ns) == "loh")
+unit.player.hp = 9000
+auras.player.HARMFUL = {}
+tick(ns)
+check("Vie pleine : aucune urgence affichée", nowKey(ns) == nil and (bar.nowText.__text or ""):find("Aucune urgence") ~= nil)
+M.inFight = false
+check("Aucune erreur interne (Protection)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+
+-- =============================================================================
+-- 6. Raccourcis / keys
+-- =============================================================================
+section("Raccourcis")
+local K = ns.Keys
+local ok = K.SetKey("SLOT1", "1")
+check("Touche attribuée au bouton 1 (touche CLICK)", ok and bindings["1"] == "CLICK ShadsunDivineFlowSlot1:LeftButton")
+check("Touche affichée sur le bouton", (_G.ShadsunDivineFlowSlot1.keyText.__text or "") == "1")
+bindings["F"] = "TOGGLEWORLDMAP"
+local ok2, replaced = K.SetKey("NEXT", "F")
+check("Touche déjà utilisée : remplacement signalé", ok2 and replaced == "Ouvrir la carte")
+K.SetKey("SLOT1", "SHIFT-2")
+check("Nouvelle touche : l'ancienne est retirée", bindings["1"] == nil and bindings["SHIFT-2"] ~= nil
+    and _G.ShadsunDivineFlowSlot1.keyText.__text == "M2")
+M.combat = true
+check("En combat : attribution refusée", K.SetKey("SLOT2", "3") == false)
+M.combat = false
+check("Retirer : raccourci supprimé", K.ClearKey("SLOT1") and #K.Keys("SLOT1") == 0)
+
+-- =============================================================================
+-- 7. Fenêtre de réglages / settings window
+-- =============================================================================
+section("Fenêtre")
+ns.UI.Show()
+local f = ns.UI.Frame()
+check("Fenêtre ouverte, onglet Général", f:IsShown() and f.tabs.current == "general")
+check("Signature « Créé par Shadsun »", f.signature.__text == "Créé par Shadsun")
+check("Logo : médaillon en haut à gauche de la fenêtre, icône de minicarte", f.logo ~= nil and f.logo.__tex == ns.medallion
+    and ns.icon == "Interface\\AddOns\\ShadsunDivineFlow\\Media\\icon")
+check("Logo : affiché dans Échap > Options > AddOns", M.settingsCategory.frame.logo.__tex == ns.logo)
+for _, tab in ipairs({ "keys", "situations", "diag", "general" }) do f.tabs:Select(tab) end
+check("Tous les onglets s'ouvrent sans erreur", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+f.scaleButtons.plus:Click(); f.scaleButtons.plus:Click()
+check("Taille : « + » agrandit la fenêtre (pas de 10 %)", f.__scale == 1.2 and ns.db.scale.config == 1.2)
+for _ = 1, 10 do f.scaleButtons.minus:Click() end
+check("Taille : minimum 70 %", f.__scale == 0.7)
+f.scaleButtons.reset:Click()
+check("Taille : « 100 % » rétablit la taille", f.__scale == 1)
+bar.scaleButtons.plus:Click()
+check("Taille de la barre : « + »", bar.__scale == 1.1 and ns.db.scale.bar == 1.1)
+bar.scaleButtons.reset:Click()
+check("Taille de la barre : « 100 % »", bar.__scale == 1)
+-- Listes déroulantes de l'onglet Général
+local function findSelect(prefix)
+    for _, w in ipairs(M.allFrames) do
+        if w.__type == "Button" and w.label and (w.label.__text or ""):find("^" .. prefix) then return w end
+    end
+end
+local opener = findSelect("Ouverture : ")
+opener:Click(); ns.W.Menu.Find("Jamais"):Click()
+check("Liste « Ouverture » : choix en un clic", ns.db.opener == "never")
+opener:Click(); ns.W.Menu.Find("Croisé / Sagesse sur élites et boss"):Click()
+local consec = findSelect("Consécration : ")
+consec:Click(); ns.W.Menu.Find("50 % de mana"):Click()
+check("Liste « Consécration » : seuil de mana", ns.db.consecMana == 50)
+local spec = findSelect("Spécialisation : ")
+spec:Click(); ns.W.Menu.Find("Vindicte"):Click()
+check("Liste « Spécialisation » : retour en Vindicte, barres changées", ns.Bar.spec == "ret" and bar:GetAttribute("first") == 1)
+-- Situations : aide-mémoire
+f.tabs:Select("situations")
+local sw = ns.UI.sitWidgets
+check("Onglet Situations : priorités numérotées", (sw.prio.__text or ""):find("^1%. ") ~= nil)
+sw.sel:Click(); ns.W.Menu.Find("Protection · Urgence"):Click()
+check("Onglet Situations : sorts non appris signalés", (sw.prio.__text or ""):find("non appris", 1, true) ~= nil)
+sw.show:Click()
+check("« Afficher sur la barre » : passe en Protection, page Urgence", ns.Bar.spec == "prot" and ns.Bar.page == 8)
+-- Diagnostic
+f.tabs:Select("diag")
+local rep = ns.UI.diagBox.edit.__text or ""
+check("Diagnostic : sorts connus, non trouvés, boutons, auras", rep:find("Connus :", 1, true) and rep:find("Non trouvés :", 1, true)
+    and rep:find("Boutons :", 1, true) and rep:find("Tes auras :", 1, true))
+-- Commandes
+SlashCmdList.SHADSUNDIVINEFLOW("")
+check("/sdf masque la barre", not bar:IsShown() and ns.db.show == false)
+SlashCmdList.SHADSUNDIVINEFLOW("")
+check("/sdf l'affiche de nouveau", bar:IsShown() and ns.db.show == true)
+SlashCmdList.SHADSUNDIVINEFLOW("lock")
+check("/sdf lock verrouille la barre", ns.db.locked == true)
+SlashCmdList.SHADSUNDIVINEFLOW("lock")
+check("Aucune erreur interne (fenêtre)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
+
+-- Mise en page : rien ne dépasse / layout: nothing overflows
+local overflow = {}
+for _, r in ipairs(ns.UI.keyRows) do
+    local changeLeft = r.right - ns.UI.KEY_CLEAR_W - 4 - ns.UI.KEY_CHANGE_W
+    if r.x + ns.UI.KEY_LABEL_W + 4 + ns.UI.KEY_TEXT_W > changeLeft - 4 then overflow[#overflow + 1] = r.id end
+    if r.right > ns.UI.WIDTH - 16 then overflow[#overflow + 1] = r.id .. " hors cadre" end
+end
+check("Raccourcis : lignes alignées à droite, sans chevauchement ni dépassement", #overflow == 0, overflow[1])
+
+-- Longueur des textes de la barre (une ligne chacun, police réduite ≈ 6 px)
+-- Bar text length (one line each, small font ≈ 6 px per character)
+local function ulen(t) local _, n = t:gsub("[^\128-\191]", ""); return n end
+local long = {}
+for _, lang in ipairs({ "fr", "en" }) do
+    ns.db.lang = lang; ns.ResetLang()
+    for _, sit in ipairs(ns.Situations.LIST) do
+        for _, r in ipairs(sit.rules) do if ulen(ns.T(r[3])) > 70 then long[#long + 1] = ns.T(r[3]) end end
+        if ulen(ns.T(sit.label)) > 19 then long[#long + 1] = ns.T(sit.label) end
+    end
+    for _, txt in ipairs({ "3 échos : passe en Sceau de piété", "Laisse partir un coup sous Piété, puis reviens en Autorité",
+        "Fureur vertueuse absente : pas de menace bonus", "Vie basse : barre Urgence (Rempart de templier)",
+        "La cible frappe un allié : reprends-la", "Mana bas : Consécration mise de côté", "Aucune urgence : vie au-dessus du seuil",
+        "Attaque automatique : attends la prochaine recharge" }) do
+        if ulen(ns.T(txt)) > 70 then long[#long + 1] = ns.T(txt) end
+    end
+    for _, o in ipairs({ "Vindicte", "Protection" }) do if ulen(ns.T("Auto") .. " · " .. ns.T(o)) > 18 then long[#long + 1] = ns.T(o) end end
+end
+ns.db.lang = "auto"; ns.ResetLang()
+check("Barre : chaque texte tient sur sa ligne (français et anglais)", #long == 0, long[1])
+local B = ns.Bar
+local topRow = 10 + 134 + 4 + 154 + 4 + 22 + 2 + 22
+check("Barre : ligne du haut tient avant le bouton Réglages", topRow + 4 <= B.WIDTH - 10 - 22, topRow)
+local utilRight = 10 + 8 * 30 + 7 * 4
+local scaleLeft = B.WIDTH - 10 - 46 - 3 - 22 - 3 - 22 - 5 - 40
+check("Barre : boutons de taille à droite des utilitaires", utilRight + 8 <= scaleLeft, utilRight .. " / " .. scaleLeft)
+
+-- =============================================================================
+-- 8. Anglais / English
+-- =============================================================================
+section("Anglais")
+M.locale = "enUS"
+resetWorld(); book = RET_BOOK
+local startE = #M.allFrames
+local nsE = boot(nil)
+nsE.UI.Show()
+unit.target = { exists = true, hostile = true, hp = 100, max = 100 }
+nsE.Bar.Update()
+local FR_WORDS = { "Sceau", "Barre", "Raccourcis", "Situation précédente", "Maintenant", "Ensuite", "Réglages", "Taille", "Bouton ",
+    "Vindicte", "Guidage", "Afficher", "Changer", "Retirer" }
+local leftovers = {}
+local fe = nsE.UI.Frame()
+for _, tab in ipairs({ "general", "keys", "situations" }) do
+    fe.tabs:Select(tab)
+    check("Barre en anglais : « Now » affiché (" .. tab .. ")", (nsE.Bar.frame.nowText.__text or ""):find("Now:", 1, true) ~= nil)
+    for idx = startE + 1, #M.allFrames do
+        local w = M.allFrames[idx]
+        local txt = (w.__type == "Button" and w.label and w.label.__text) or w.__text
+        if type(txt) == "string" and w:IsVisible() then
+            for _, word in ipairs(FR_WORDS) do
+                if txt:find(word, 1, true) and not txt:find("Seal", 1, true) then
+                    -- les noms de sorts viennent du client (ici français) : normal
+                    local spellName = false
+                    for n in pairs(NAME_ICON) do if txt:find(n, 1, true) then spellName = true end end
+                    if not spellName then leftovers[#leftovers + 1] = txt end
+                end
+            end
+        end
+    end
+end
+check("Interface en anglais : aucun texte français (hors noms de sorts du client)", #leftovers == 0, leftovers[1])
+check("Raccourcis en anglais dans la liste du jeu", _G["BINDING_NAME_CLICK ShadsunDivineFlowSlot1:LeftButton"] == "Button 1")
+M.locale = "frFR"
+
+-- =============================================================================
+-- 9. Personnage non paladin / non-paladin character
+-- =============================================================================
+section("Autre classe")
+resetWorld(); unit.player.class = "WARLOCK"
+local nsW = boot(nil)
+check("Démoniste : pas de barre, pas d'erreur", nsW.Bar.frame == nil and nsW.Diag.counters.errors == 0)
+SlashCmdList.SHADSUNDIVINEFLOW("")
+check("Démoniste : /sdf explique que la barre est réservée au paladin", M.printed[#M.printed]:find("paladin", 1, true) ~= nil)
+
+if os.getenv("SDF_LAYOUT") then
+    M.locale = (os.getenv("SDF_LAYOUT") == "en") and "enUS" or "frFR"
+    resetWorld(); book = RET_BOOK
+    local nsL = boot(nil)
+    unit.target = { exists = true, hostile = true, hp = 50000, max = 50000, classif = "elite" }
+    auras.player.HELPFUL = { { "Sceau d’autorité" }, { "Écho d'autorité", count = 3 } }
+    cds["Jugement"] = { M.time, 8 }
+    nsL.Keys.SetKey("SLOT1", "1"); nsL.Keys.SetKey("SLOT2", "SHIFT-2"); nsL.Keys.SetKey("NEXT", "BUTTON4")
+    nsL.Bar.Update()
+    local F
+    local function visible(w)
+        while w do
+            if not w.__shown then return false end
+            if w == F then return true end
+            w = w.__parent
+        end
+        return false
+    end
+    local cache
+    local function size(w)
+        local tw, th = w.__w or 0, w.__h or 0
+        if w.__type == "FontString" then
+            local txt = (w.__text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local per = ({ GameFontNormalLarge = 10.5, GameFontNormal = 7.4, GameFontHighlight = 7.4,
+                GameFontHighlightSmall = 6.4, GameFontDisableSmall = 6.4, GameFontDisable = 7.4, GameFontNormalSmall = 6.4 })[w.__font or ""] or 7
+            local _, accents = txt:gsub("[\195\194]", "")
+            local est = (#txt - accents) * per
+            if tw == 0 or est < tw then tw = (tw == 0) and est or tw end
+            if th == 0 then th = 14 end
+        end
+        return tw, th
+    end
+    local function anchorPos(r, pt)
+        local x = pt:find("LEFT") and r.l or (pt:find("RIGHT") and r.l + r.w or r.l + r.w / 2)
+        local y = pt:find("TOP") and r.t or (pt:find("BOTTOM") and r.t + r.h or r.t + r.h / 2)
+        return x, y
+    end
+    local rect
+    function rect(w)
+        if cache[w] then return cache[w] end
+        if w == F then cache[w] = { l = 0, t = 0, w = F:GetWidth(), h = F:GetHeight() }; return cache[w] end
+        local p = w.__point
+        local parent = w.__parent or F
+        local tw, th = size(w)
+        if w.__type == "Button" and w.__templates:find("UIPanelCloseButton") then tw, th = 24, 24 end
+        if not p then
+            local pr = rect(parent); cache[w] = { l = pr.l, t = pr.t, w = (tw > 0 and tw or pr.w), h = (th > 0 and th or pr.h) }
+            return cache[w]
+        end
+        local point, rel, relPoint, x, y = p[1], parent, p[1], 0, 0
+        if type(p[2]) == "number" then x, y = p[2], p[3] or 0
+        elseif type(p[2]) == "table" then rel, relPoint, x, y = p[2], p[3] or p[1], p[4] or 0, p[5] or 0
+        elseif p[2] == nil and p[3] then relPoint, x, y = p[3], p[4] or 0, p[5] or 0 end
+        cache[w] = { l = 0, t = 0, w = tw, h = th }   -- garde contre les cycles
+        local rr = rect(rel)
+        local ax, ay = anchorPos(rr, relPoint)
+        ax, ay = ax + x, ay - y
+        local l = point:find("LEFT") and ax or (point:find("RIGHT") and ax - tw or ax - tw / 2)
+        local t = point:find("TOP") and ay or (point:find("BOTTOM") and ay - th or ay - th / 2)
+        cache[w] = { l = l, t = t, w = tw, h = th }
+        return cache[w]
+    end
+    local function dump(name)
+        cache = {}
+        local out = io.open(HERE .. "layout_" .. name .. ".tsv", "w")
+        out:write(string.format("FRAME\t0\t0\t%d\t%d\t%s\n", F:GetWidth(), F:GetHeight(), ""))
+        for _, w in ipairs(M.allFrames) do
+            if w ~= F and visible(w) and (w.__type == "Button" or w.__type == "CheckButton" or w.__type == "FontString" or w.__type == "EditBox")
+                and not (w.__type == "FontString" and w.__parent and (w.__parent.__type == "Button") and not w.__parent.spellKey) then
+                local r = rect(w)
+                if w.__type == "EditBox" and w.__parent and w.__parent.__type == "ScrollFrame" then
+                    local hr = rect(w.__parent.__parent)
+                    r = { l = hr.l + 6, t = hr.t + 6, w = hr.w - 12, h = hr.h - 12 }
+                end
+                local txt = w.__text or ""
+                if w.__type == "Button" and w.label then txt = w.label.__text or txt end
+                txt = tostring(txt):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[\t\n]", " ")
+                local kind = w.__type
+                if kind == "Button" and w.__templates:find("BackdropTemplate") then kind = (w.icon and "IconButton") or "FlatButton" end
+                if kind == "Button" and w.__templates:find("UIPanelCloseButton") then kind = "Close" end
+                if w.__type == "FontString" and w.__parent and w.__parent.spellKey then kind = "KeyText" end
+                if kind == "IconButton" and w.glow and w.glow.__shown then kind = "IconGlow" end
+                out:write(string.format("%s\t%d\t%d\t%d\t%d\t%s\n", kind, r.l, r.t, r.w, r.h, txt))
+            end
+        end
+        out:close()
+    end
+    F = nsL.Bar.frame
+    dump("barre")
+    nsL.UI.Show()
+    F = nsL.UI.Frame()
+    for _, tab in ipairs({ "general", "keys", "situations", "diag" }) do
+        F.tabs:Select(tab)
+        dump(tab)
+    end
+end
+for _, r in ipairs(results) do rprint(r) end
+rprint(string.rep("-", 70))
+rprint(string.format("Résultat : %d réussis, %d échecs", passed, failed))
+os.exit(failed == 0 and 0 or 1)

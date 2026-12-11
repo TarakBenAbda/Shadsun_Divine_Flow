@@ -1,0 +1,37 @@
+## Interface: 16001
+## Title: Shadsun Divine Flow
+## Notes: Paladin Protection and Retribution: clickable, bindable bars per situation with live guidance (WoW Forever).
+## Notes-frFR: Paladin Protection et Vindicte : barres cliquables et bindables par situation, avec guidage en direct (WoW Forever).
+## Author: Shadsun
+## Version: 0.2.2
+## X-Code-Author: Tarak Ben Abda
+## X-License: GPLv3
+## IconTexture: Interface\AddOns\ShadsunDivineFlow\Media\icon
+## SavedVariablesPerCharacter: ShadsunDivineFlowDB
+## AddonCompartmentFunc: ShadsunDivineFlow_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: ShadsunDivineFlow_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: ShadsunDivineFlow_OnAddonCompartmentLeave
+
+# Bibliothèques embarquées / embedded libraries
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0.lua
+
+# Noyau / core
+Core\Init.lua
+Locale\enUS.lua
+Core\Util.lua
+Core\Database.lua
+Core\Diagnostics.lua
+Core\Spells.lua
+Core\Situations.lua
+Core\Engine.lua
+
+# Interface / UI
+UI\Widgets.lua
+UI\Bar.lua
+UI\Keys.lua
+UI\MainFrame.lua
+UI\Minimap.lua
+UI\Commands.lua

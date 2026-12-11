@@ -1,0 +1,28 @@
+<!--
+  Shadsun Divine Flow - Bindings.xml
+  Auteur : Tarak Ben Abda – décembre 2026
+  FR : Raccourcis des boutons de la barre (Échap > Raccourcis > AddOns, ou onglet
+       « Raccourcis » de la fenêtre de l'add-on). Ce sont des touches CLICK :
+       la touche clique le bouton sécurisé, donc elle marche aussi en combat.
+  EN : Bar button keys (CLICK bindings: they click the secure button, also in combat).
+-->
+<Bindings>
+  <Binding name="CLICK ShadsunDivineFlowSlot1:LeftButton" header="SHADSUNDIVINEFLOW" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot2:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot3:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot4:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot5:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot6:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot7:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowSlot8:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil1:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil2:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil3:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil4:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil5:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil6:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil7:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowUtil8:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowPrev:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK ShadsunDivineFlowNext:LeftButton" category="ADDONS"/>
+</Bindings>

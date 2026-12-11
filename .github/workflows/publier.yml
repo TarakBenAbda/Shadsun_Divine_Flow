@@ -1,0 +1,108 @@
+# =============================================================================
+# Shadsun Divine Flow — tests et publication automatique d'une version
+# Auteur : Tarak Ben Abda – décembre 2026
+# FR : À chaque envoi sur main (ou lancement manuel : Actions > « Publier une
+#      version » > « Run workflow ») : lance tous les tests hors jeu. Si la
+#      version de ShadsunDivineFlow.toc n'est pas encore publiée, fabrique le zip
+#      de l'add-on, calcule son empreinte SHA-256, écrit sdf-version.json (lu
+#      plus tard par l'application de Shadsun Gold Lens) et crée la page de
+#      version vX.Y.Z avec les notes du journal (français puis anglais).
+# EN : On every push to main: run offline tests; if the .toc version is not
+#      released yet, build the add-on zip, sdf-version.json and the release.
+# =============================================================================
+name: Publier une version
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    name: Tests hors jeu (client simulé)
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils de test
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q lua5.1 python3-pil fonts-dejavu-core
+      - name: Version à publier
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^## Version: *//p' ShadsunDivineFlow/ShadsunDivineFlow.toc | tr -d '\r')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version $V déjà publiée : tests seulement."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Version $V à publier."
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Add-on, globales, traductions
+        working-directory: tests
+        run: |
+          lua5.1 run_tests.lua
+          sh check_globals.sh
+          python3 check_traductions.py
+      - name: Mise en page (chevauchements, débordements)
+        working-directory: tests
+        run: |
+          SDF_LAYOUT=1 lua5.1 run_tests.lua > /dev/null
+          python3 render_layout.py
+      - name: Aperçu des onglets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apercu-barre-et-onglets
+          path: tests/apercu_*.png
+          if-no-files-found: ignore
+
+  publier:
+    name: Page de version
+    needs: tests
+    if: needs.tests.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip de l'add-on, empreinte, fiche de version
+        run: |
+          set -e
+          V="${{ needs.tests.outputs.version }}"
+          ZIP="Shadsun_Divine_Flow_v${V}_WoW_Forever.zip"
+          mkdir sortie
+          zip -q -r -X "sortie/$ZIP" ShadsunDivineFlow
+          cd sortie
+          python3 - "$V" "$ZIP" <<'PY'
+          import hashlib, json, sys
+          v, z = sys.argv[1:3]
+          man = {"addon": {"name": "ShadsunDivineFlow", "version": v, "file": z,
+                           "sha256": hashlib.sha256(open(z, "rb").read()).hexdigest()}}
+          json.dump(man, open("sdf-version.json", "w"), indent=1)
+          print(json.dumps(man, indent=1))
+          PY
+          sha256sum * > SHA256SUMS.txt
+      - name: Notes de version (journal des modifications)
+        run: |
+          V="${{ needs.tests.outputs.version }}"
+          awk 'NR>1 && /^## /{n++} n==1{print} n==2{exit}' ShadsunDivineFlow/CHANGELOG.md > notes.md
+          printf '\n---\nInstallation : supprimez l'\''ancien dossier `ShadsunDivineFlow` dans `World of Warcraft\\_forever_\\Interface\\AddOns\\`, puis décompressez le zip à cet endroit.\n' >> notes.md
+          if grep -q "^## $V" ShadsunDivineFlow/CHANGELOG-EN.md; then
+            printf '\n---\n\n### English\n\n' >> notes.md
+            awk 'NR>1 && /^## /{n++} n==1{print} n==2{exit}' ShadsunDivineFlow/CHANGELOG-EN.md >> notes.md
+            printf '\nInstallation: delete the old `ShadsunDivineFlow` folder in `World of Warcraft\\_forever_\\Interface\\AddOns\\`, then unzip there.\n' >> notes.md
+          fi
+          cat notes.md
+      - name: Création de la page de version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ needs.tests.outputs.version }}"
+          gh release create "v$V" sortie/* --target "$GITHUB_SHA" --title "Shadsun Divine Flow v$V" --notes-file notes.md

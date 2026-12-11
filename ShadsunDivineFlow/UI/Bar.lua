@@ -1,0 +1,592 @@
+-- =============================================================================
+-- Shadsun Divine Flow — UI/Bar.lua
+-- Auteur : Tarak Ben Abda – décembre 2026
+-- FR : Barre de combat qui s'ajoute aux barres d'action du jeu (sans les
+--      remplacer) :
+--        • 8 boutons sécurisés (SecureActionButtonTemplate) qui lancent un sort
+--          fixe ; cliquables et bindables (Bindings.xml, touches CLICK) ;
+--        • la situation affichée (page) change par la liste hors combat, ou en
+--          combat par les boutons « < » / « > » et leurs touches. Le changement
+--          passe par un gestionnaire sécurisé (SecureHandlerAttributeTemplate) :
+--          c'est l'action du joueur qui le déclenche, jamais l'add-on ;
+--        • guidage : le bouton conseillé brille, « Maintenant » / « Ensuite »
+--          et les alertes s'affichent ; recharges, portée et mana sur les
+--          boutons ; alertes importantes au centre de l'écran ;
+--        • barre utilitaire (bénédictions, auras, Épuration…), avec un repère
+--          rouge quand une aura, une bénédiction ou la Fureur vertueuse manque.
+--      Contenu des boutons modifié seulement hors combat (règle de Blizzard).
+-- EN : Combat bar added next to the game's action bars: 8 secure spell
+--      buttons, bindable; page switch through a secure handler (player input
+--      only); guidance glow and text; utility bar. Contents change out of
+--      combat only.
+-- =============================================================================
+local _, ns = ...
+local TR = ns.T
+local U = ns.U
+local W = ns.W
+local S = ns.Spells
+local SIT = ns.Situations
+local E = ns.Engine
+local B = {}
+ns.Bar = B
+
+local NS, NU = SIT.NSLOTS, SIT.NUTIL
+local SLOT, GAP, USLOT, UGAP, PAD = 48, 6, 30, 4, 10
+B.WIDTH = PAD * 2 + NS * SLOT + (NS - 1) * GAP        -- 446
+B.ROW_TOP, B.SLOT_Y, B.TEXT_Y, B.UTIL_Y = -8, -36, -90, -158
+B.HEIGHT = 198
+B.slots, B.utils, B.pages = {}, {}, {}
+B.page, B.spec = 0, "ret"
+
+local BORDER_IDLE = { W.BORDER[1], W.BORDER[2], W.BORDER[3] }
+local GREEN = { 0.30, 1.00, 0.30 }
+local BLUE = { 0.35, 0.65, 1.00 }
+local RED = { 1.00, 0.25, 0.25 }
+
+-- -----------------------------------------------------------------------------
+-- Gestionnaire sécurisé : affichage d'une page (exécuté par le jeu, aussi en
+-- combat). Les attributs « p<page>s<i> » portent le nom du sort de chaque
+-- bouton ; ils sont écrits hors combat par B.Apply().
+-- Secure handler: shows a page; runs in the restricted environment.
+-- -----------------------------------------------------------------------------
+B.SNIPPET_PAGE = [=[
+    if name ~= "page" then return end
+    local p = tonumber(value) or 0
+    local n = self:GetAttribute("nslots") or 8
+    for i = 1, n do
+        local b = self:GetFrameRef("slot" .. i)
+        if b then
+            local sp = self:GetAttribute("p" .. p .. "s" .. i)
+            if sp then
+                b:SetAttribute("type", "spell")
+                b:SetAttribute("spell", sp)
+                b:Show()
+            else
+                b:SetAttribute("type", nil)
+                b:SetAttribute("spell", nil)
+                b:Hide()
+            end
+        end
+    end
+]=]
+
+-- Bouton « < » / « > » : page suivante dans la spécialisation (boucle).
+-- La barre est le parent du bouton : pas besoin de référence de cadre.
+-- "<" / ">" button: next page within the spec (wraps). The bar is the
+-- button's parent: no frame reference needed.
+B.SNIPPET_STEP = [=[
+    local h = self:GetParent()
+    local p = tonumber(h:GetAttribute("page")) or 1
+    local first = tonumber(h:GetAttribute("first")) or 1
+    local last = tonumber(h:GetAttribute("last")) or first
+    p = p + (tonumber(self:GetAttribute("step")) or 1)
+    if p > last then p = first elseif p < first then p = last end
+    h:SetAttribute("page", p)
+]=]
+
+-- -----------------------------------------------------------------------------
+-- Construction / build
+-- -----------------------------------------------------------------------------
+-- Référence de cadre pour le gestionnaire sécurisé. Le client Forever n'a pas
+-- la méthode frame:SetFrameRef (0.2.0 : erreur au chargement de la barre) :
+-- on passe par la fonction globale de Blizzard SecureHandlerSetFrameRef.
+-- Frame reference for the secure handler, through Blizzard's global function
+-- (the Forever client has no frame:SetFrameRef method).
+local function setRef(frame, label, ref)
+    if SecureHandlerSetFrameRef then
+        SecureHandlerSetFrameRef(frame, label, ref)
+    else
+        frame:SetAttribute("frameref-" .. label, GetFrameHandle(ref))
+    end
+end
+B.SetRef = setRef
+
+local function setBorder(b, c, a)
+    b:SetBackdropBorderColor(c[1], c[2], c[3], a or 1)
+end
+
+local function keyFor(b)
+    local keys = { GetBindingKey("CLICK " .. b.buttonName .. ":LeftButton") }
+    return keys[1]
+end
+
+local function showTip(self)
+    local key = self.spellKey
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if not key then
+        GameTooltip:SetText(TR("Emplacement vide"), 1, 0.82, 0)
+        GameTooltip:Show()
+        return
+    end
+    GameTooltip:SetText(S.Name(key), 1, 0.82, 0)
+    local role = self.isUtil and nil or SIT.RoleOf(SIT.Get(B.page), key)
+    if role then GameTooltip:AddLine(TR(role), 1, 1, 1, true) end
+    if self.isUtil and self.missing then GameTooltip:AddLine(TR("Absent : à lancer"), 1, 0.4, 0.4, true) end
+    local k = keyFor(self)
+    GameTooltip:AddLine(TR("Touche : %s", k and ((GetBindingText and GetBindingText(k, "KEY_")) or k) or TR("aucune")), 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(TR("Clic : lance le sort"), 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+end
+
+local function makeButton(name, parent, size, isUtil)
+    local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate,BackdropTemplate")
+    b:SetSize(size, size)
+    b:SetBackdrop(W.PANEL_BACKDROP)
+    b:SetBackdropColor(0, 0, 0, 0.75)
+    setBorder(b, BORDER_IDLE)
+    b.buttonName, b.isUtil = name, isUtil
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon = icon
+    local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    cd:SetAllPoints(icon)
+    b.cd = cd
+    local glow = b:CreateTexture(nil, "OVERLAY")
+    glow:SetPoint("TOPLEFT", -size * 0.22, size * 0.22)
+    glow:SetPoint("BOTTOMRIGHT", size * 0.22, -size * 0.22)
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD")
+    glow:Hide()
+    b.glow = glow
+    local key = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    key:SetPoint("TOPRIGHT", -3, -3)
+    key:SetJustifyH("RIGHT")
+    b.keyText = key
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(icon)
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    b:SetScript("OnEnter", showTip)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetAttribute("type", nil)
+    return b
+end
+
+local function makeStep(name, parent, text, step)
+    local b = CreateFrame("Button", name, parent, "SecureHandlerClickTemplate,BackdropTemplate")
+    b:SetSize(22, 22)
+    b:SetBackdrop(W.PANEL_BACKDROP)
+    b:SetBackdropColor(W.FIELD_BG[1], W.FIELD_BG[2], W.FIELD_BG[3], W.FIELD_BG[4])
+    setBorder(b, BORDER_IDLE)
+    local fs = b:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    fs:SetPoint("CENTER", 0, 0)
+    fs:SetText(text)
+    b.label = fs
+    b.buttonName = name
+    b:SetAttribute("step", step)
+    b:SetAttribute("_onclick", B.SNIPPET_STEP)
+    b:SetScript("OnEnter", function(self)
+        setBorder(self, W.GOLD)
+        local k = keyFor(self)
+        W.ShowTip(self, step < 0 and "Situation précédente" or "Situation suivante",
+            TR("Marche aussi en combat. Touche : %s", k and ((GetBindingText and GetBindingText(k, "KEY_")) or k) or TR("aucune")))
+    end)
+    b:SetScript("OnLeave", function(self) setBorder(self, BORDER_IDLE); GameTooltip:Hide() end)
+    return b
+end
+
+local function sitOptions()
+    local o = {}
+    for _, s in ipairs(SIT.ForSpec(B.spec)) do o[#o + 1] = { s.page, s.label } end
+    return o
+end
+-- « Auto · Vindicte » : montre la spécialisation retenue en mode automatique.
+-- "Auto · Retribution": shows the spec picked in automatic mode.
+local function specOptions()
+    return { { "auto", TR("Auto") .. " · " .. TR(SIT.SPEC_LABEL[B.spec] or "Vindicte") }, { "ret", "Vindicte" }, { "prot", "Protection" } }
+end
+
+local function combatRefusal(what)
+    U.Print(TR(what))
+end
+
+function B.Build()
+    if B.frame then return B.frame end
+    local bar = CreateFrame("Frame", "ShadsunDivineFlowBar", UIParent, "SecureHandlerAttributeTemplate,BackdropTemplate")
+    B.frame = bar
+    bar:SetSize(B.WIDTH, B.HEIGHT)
+    bar:SetFrameStrata("MEDIUM")
+    bar:SetClampedToScreen(true)
+    bar:SetBackdrop(W.BACKDROP)
+    bar:SetBackdropColor(0.05, 0.05, 0.07, 0.88)
+    bar:SetBackdropBorderColor(0.72, 0.58, 0.32, 1)
+    bar:SetMovable(true)
+    bar:EnableMouse(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function(self)
+        if ns.db.locked or InCombatLockdown() then return end
+        self:StartMoving()
+    end)
+    bar:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        ns.db.windows.bar = { point = point, relPoint = relPoint, x = x, y = y }
+    end)
+    B.RestorePosition()
+
+    -- Ligne du haut : spécialisation, situation, < >, réglages
+    bar.specSel = W.Select(bar, 134, "", specOptions, function() return ns.db.spec end, function(v)
+        if InCombatLockdown() then combatRefusal("Impossible en combat : la spécialisation change hors combat."); return end
+        ns.db.spec = v
+        B.Apply()
+    end, "Automatique : selon tes talents.", "Spécialisation")
+    bar.specSel:SetPoint("TOPLEFT", PAD, B.ROW_TOP)
+    bar.sitSel = W.Select(bar, 154, "", sitOptions, function() return B.page > 0 and B.page or nil end, function(v)
+        if InCombatLockdown() then combatRefusal("En combat, change de situation avec « < » et « > » ou leurs touches."); return end
+        bar:SetAttribute("page", v)
+    end, "Hors combat : choisis la barre. En combat : « < » et « > » ou leurs touches.", "Situation")
+    bar.sitSel:SetPoint("LEFT", bar.specSel, "RIGHT", 4, 0)
+    bar.prev = makeStep("ShadsunDivineFlowPrev", bar, "<", -1)
+    bar.prev:SetPoint("LEFT", bar.sitSel, "RIGHT", 4, 0)
+    bar.next = makeStep("ShadsunDivineFlowNext", bar, ">", 1)
+    bar.next:SetPoint("LEFT", bar.prev, "RIGHT", 2, 0)
+    bar.config = W.IconButton(bar, ns.icon, "Réglages", "Ouvre la fenêtre de Shadsun Divine Flow.", function() ns.UI.Toggle() end, 22)
+    bar.config:SetPoint("TOPRIGHT", -PAD, B.ROW_TOP)
+
+    -- Boutons de la situation / situation buttons
+    for i = 1, NS do
+        local b = makeButton("ShadsunDivineFlowSlot" .. i, bar, SLOT, false)
+        b:SetPoint("TOPLEFT", PAD + (i - 1) * (SLOT + GAP), B.SLOT_Y)
+        b:Hide()
+        B.slots[i] = b
+        setRef(bar, "slot" .. i, b)
+    end
+    bar:SetAttribute("nslots", NS)
+    bar:SetAttribute("_onattributechanged", B.SNIPPET_PAGE)
+    bar:HookScript("OnAttributeChanged", function(_, name, value)
+        if name == "page" then
+            local ok, err = pcall(B.OnPage, value)
+            if not ok then ns.Diag.Error("page", err) end
+        end
+    end)
+
+    -- Textes de guidage / guidance text
+    local inner = B.WIDTH - PAD * 2
+    bar.nowText = W.Text(bar, "GameFontNormal", nil, "LEFT", inner)
+    bar.nowText:SetPoint("TOPLEFT", PAD, B.TEXT_Y)
+    bar.nowText:SetWordWrap(false)
+    bar.whyText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
+    bar.whyText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 17)
+    bar.whyText:SetWordWrap(false)
+    bar.nextText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
+    bar.nextText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 33)
+    bar.nextText:SetWordWrap(false)
+    bar.infoText = W.Text(bar, "GameFontHighlightSmall", nil, "LEFT", inner)
+    bar.infoText:SetPoint("TOPLEFT", PAD, B.TEXT_Y - 49)
+    bar.infoText:SetWordWrap(false)
+
+    -- Barre utilitaire / utility bar
+    for i = 1, NU do
+        local b = makeButton("ShadsunDivineFlowUtil" .. i, bar, USLOT, true)
+        b:SetPoint("TOPLEFT", PAD + (i - 1) * (USLOT + UGAP), B.UTIL_Y)
+        b:Hide()
+        B.utils[i] = b
+    end
+
+    -- Taille de la barre : « Taille », « - », « + », « 100 % » (même règle que
+    -- les fenêtres : pas de 10 %, 70 % à 150 %), alignés à droite.
+    ns.db.scale = type(ns.db.scale) == "table" and ns.db.scale or {}
+    local function applyScale()
+        if InCombatLockdown() then return end
+        local s = U.Clamp(ns.db.scale.bar or 1, W.MIN_SCALE, W.MAX_SCALE)
+        ns.db.scale.bar = s
+        bar:SetScale(s)
+    end
+    local function step(d)
+        if InCombatLockdown() then combatRefusal("Impossible en combat."); return end
+        ns.db.scale.bar = math.floor(((ns.db.scale.bar or 1) + d) * 10 + 0.5) / 10
+        applyScale()
+    end
+    local reset = W.Button(bar, "100 %", 46, 20, function()
+        if InCombatLockdown() then combatRefusal("Impossible en combat."); return end
+        ns.db.scale.bar = 1; applyScale()
+    end)
+    reset:SetPoint("TOPRIGHT", -PAD, B.UTIL_Y - 5)
+    local plus = W.Button(bar, "+", 22, 20, function() step(0.1) end)
+    plus:SetPoint("RIGHT", reset, "LEFT", -3, 0)
+    local minus = W.Button(bar, "-", 22, 20, function() step(-0.1) end)
+    minus:SetPoint("RIGHT", plus, "LEFT", -3, 0)
+    local lbl = W.Text(bar, "GameFontDisableSmall", "Taille")
+    lbl:SetPoint("RIGHT", minus, "LEFT", -5, 0)
+    bar.scaleButtons = { minus = minus, plus = plus, reset = reset, label = lbl }
+    bar.ApplyScale = applyScale
+    applyScale()
+
+    -- Alerte au centre de l'écran (non sécurisée) / centre-screen alert
+    local al = CreateFrame("Frame", nil, UIParent)
+    al:SetSize(700, 40)
+    al:SetPoint("CENTER", 0, 170)
+    al:SetFrameStrata("HIGH")
+    al.text = al:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    al.text:SetPoint("CENTER")
+    al.text:SetTextColor(1, 0.82, 0.25)
+    al:Hide()
+    al:SetScript("OnUpdate", function(self, elapsed)
+        self.left = (self.left or 0) - elapsed
+        if self.left <= 0 then self:Hide() return end
+        self:SetAlpha(math.min(1, self.left / 0.6))
+    end)
+    B.alert = al
+    B.lastBig = {}
+
+    -- Boucle de guidage (10 fois par seconde) / guidance loop
+    local ticker = CreateFrame("Frame", nil, UIParent)
+    ticker.acc = 0
+    ticker:SetScript("OnUpdate", function(self, elapsed)
+        self.acc = self.acc + elapsed
+        if self.acc < 0.1 then return end
+        self.acc = 0
+        local ok, err = pcall(B.Update)
+        if not ok then ns.Diag.Error("guidage", err) end
+    end)
+    B.ticker = ticker
+    return bar
+end
+
+function B.RestorePosition()
+    local bar = B.frame
+    if not bar or InCombatLockdown() then return end
+    bar:ClearAllPoints()
+    local p = ns.db.windows.bar
+    if p and p.point then
+        bar:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
+    else
+        bar:SetPoint("CENTER", UIParent, "CENTER", 0, -170)
+    end
+end
+
+function B.ResetPosition()
+    if InCombatLockdown() then return false end
+    ns.db.windows.bar = nil
+    ns.db.scale.bar = 1
+    B.RestorePosition()
+    if B.frame then B.frame.ApplyScale() end
+    return true
+end
+
+-- -----------------------------------------------------------------------------
+-- Contenu des boutons (hors combat) / button contents (out of combat)
+-- -----------------------------------------------------------------------------
+function B.ApplyClicks()
+    if InCombatLockdown() then B.pending = true; return end
+    local down = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown")
+    local mode = down and "AnyDown" or "AnyUp"
+    B.clickMode = mode
+    for _, b in ipairs(B.slots) do b:RegisterForClicks(mode) end
+    for _, b in ipairs(B.utils) do b:RegisterForClicks(mode) end
+    if B.frame then
+        B.frame.prev:RegisterForClicks(mode)
+        B.frame.next:RegisterForClicks(mode)
+    end
+end
+
+function B.Apply()
+    local bar = B.frame
+    if not bar then return false end
+    if InCombatLockdown() then B.pending = true; return false end
+    B.pending = nil
+    ns.Diag.Count("applies")
+    S.Scan()
+    local spec = E.Spec()
+    B.spec = spec
+    for page, s in ipairs(SIT.LIST) do
+        local list = {}
+        for _, k in ipairs(s.slots) do if S.Known(k) then list[#list + 1] = k end end
+        B.pages[page] = list
+        for i = 1, NS do bar:SetAttribute("p" .. page .. "s" .. i, list[i] and S.Name(list[i]) or nil) end
+    end
+    bar:SetAttribute("first", SIT.first[spec])
+    bar:SetAttribute("last", SIT.last[spec])
+    -- Utilitaire / utility
+    local ulist = {}
+    for _, k in ipairs(SIT.UTILITY[spec] or {}) do if S.Known(k) then ulist[#ulist + 1] = k end end
+    B.ulist = ulist
+    for i, b in ipairs(B.utils) do
+        local k = ulist[i]
+        b.spellKey = k
+        if k and ns.db.utility then
+            b:SetAttribute("type", "spell")
+            b:SetAttribute("spell", S.Name(k))
+            b.icon:SetTexture(S.Icon(k))
+            b:Show()
+        else
+            b:SetAttribute("type", nil)
+            b:SetAttribute("spell", nil)
+            b:Hide()
+        end
+    end
+    B.ApplyClicks()
+    local page = U.Clamp(ns.db.page[spec], SIT.first[spec], SIT.last[spec])
+    bar:SetAttribute("page", 0)
+    bar:SetAttribute("page", page)
+    B.RefreshKeys()
+    if ns.db.show then bar:Show() else bar:Hide() end
+    ns.Fire("SPELLS_CHANGED")
+    return true
+end
+
+-- Appelée après chaque changement de page (aussi en combat, depuis le
+-- gestionnaire sécurisé) : met à jour les icônes, non protégées.
+-- Called after each page change (also in combat): updates icons only.
+function B.OnPage(value)
+    local page = tonumber(value) or 0
+    if page < 1 then return end
+    B.page = page
+    local s = SIT.Get(page)
+    if s and ns.db then ns.db.page[s.spec] = page end
+    local list = B.pages[page] or {}
+    for i, b in ipairs(B.slots) do
+        local k = list[i]
+        b.spellKey = k
+        b.cdStart, b.cdDur = nil, nil
+        if k then b.icon:SetTexture(S.Icon(k)) end
+        b.glow:Hide()
+        setBorder(b, BORDER_IDLE)
+    end
+    if B.frame then B.frame.sitSel:Refresh(); B.frame.specSel:Refresh() end
+    ns.Fire("PAGE_CHANGED", page)
+end
+
+function B.RefreshKeys()
+    for _, b in ipairs(B.slots) do b.keyText:SetText(U.ShortKey(keyFor(b))) end
+    for _, b in ipairs(B.utils) do b.keyText:SetText(U.ShortKey(keyFor(b))) end
+end
+
+function B.SetShown(v)
+    ns.db.show = v and true or false
+    if not B.frame then return true end
+    if InCombatLockdown() then B.pending = true; return false end
+    B.frame:SetShown(ns.db.show)
+    return true
+end
+
+-- -----------------------------------------------------------------------------
+-- Guidage / guidance
+-- -----------------------------------------------------------------------------
+function B.ShowBig(msg, key)
+    if not ns.db.bigAlerts then return end
+    local now = GetTime()
+    key = key or msg
+    if B.lastBig[key] and now - B.lastBig[key] < 6 then return end
+    B.lastBig[key] = now
+    B.alert.text:SetText(TR(msg))
+    B.alert.left = 2.2
+    B.alert:SetAlpha(1)
+    B.alert:Show()
+    if ns.db.sound and PlaySound then
+        pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959)
+    end
+    B.bigShown = (B.bigShown or 0) + 1
+end
+
+local function updateCooldown(b, key)
+    local start, dur = S.RawCooldown(S.Name(key))
+    if start ~= b.cdStart or dur ~= b.cdDur then
+        b.cdStart, b.cdDur = start, dur
+        if start and start > 0 and dur and dur > 1.6 then b.cd:SetCooldown(start, dur) else b.cd:Clear() end
+    end
+end
+
+local function tint(b, key, hostile)
+    local usable, noMana = S.RawUsable(S.Name(key))
+    local range = hostile and S.RawInRange(S.Name(key), "target")
+    if noMana then b.icon:SetVertexColor(0.4, 0.45, 1)
+    elseif range == false then b.icon:SetVertexColor(1, 0.35, 0.35)
+    elseif not usable then b.icon:SetVertexColor(0.45, 0.45, 0.45)
+    else b.icon:SetVertexColor(1, 1, 1) end
+end
+
+function B.Update()
+    local bar = B.frame
+    if not bar or not bar:IsShown() or B.page < 1 then return end
+    local st = E.Snapshot()
+    local sit = SIT.Get(B.page)
+    local now, nxt, alerts = E.Evaluate(sit, st)
+    B.last = { now = now, next = nxt, alerts = alerts, st = st }
+    local pulse = 0.55 + 0.45 * math.abs(math.sin(st.now * 4))
+    for _, b in ipairs(B.slots) do
+        local k = b.spellKey
+        if k and b:IsShown() then
+            updateCooldown(b, k)
+            tint(b, k, st.t.hostile)
+            if now and now[1] == k then
+                b.glow:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
+                b.glow:SetAlpha(pulse)
+                b.glow:Show()
+                setBorder(b, GREEN)
+            elseif nxt and nxt[1] == k and ns.db.showNext then
+                b.glow:Hide()
+                setBorder(b, BLUE)
+            else
+                b.glow:Hide()
+                setBorder(b, BORDER_IDLE)
+            end
+        end
+    end
+    -- Textes / text
+    bar.whyText:SetText(now and U.Color("ffc8c8c8", TR(now[3])) or "")
+    if now then
+        bar.nowText:SetText(TR("Maintenant : %s", U.Color(U.colors.on, S.Name(now[1]))))
+    elseif sit and sit.idle and st.t then
+        bar.nowText:SetText(U.Color(U.colors.dim, TR(sit.idle)))
+    elseif not st.t.hostile then
+        bar.nowText:SetText(U.Color(U.colors.dim, TR("Pas de cible ennemie")))
+    else
+        bar.nowText:SetText(U.Color(U.colors.dim, TR("Attaque automatique : attends la prochaine recharge")))
+    end
+    if nxt and ns.db.showNext then
+        bar.nextText:SetText(TR("Ensuite : %s", U.Color("ff8cb8ff", S.Name(nxt[1]))))
+    else
+        bar.nextText:SetText("")
+    end
+    local info = alerts[1]
+    bar.infoText:SetText(info and U.Color("ffffa040", TR(info[1])) or "")
+    for _, a in ipairs(alerts) do
+        if a.big then B.ShowBig(a[1], a.key) end
+    end
+    -- Utilitaire / utility
+    local need = E.UtilityNeeds(B.spec, st)
+    for _, b in ipairs(B.utils) do
+        local k = b.spellKey
+        if k and b:IsShown() then
+            updateCooldown(b, k)
+            b.missing = need[k] and true or false
+            if b.missing then setBorder(b, RED, pulse) else setBorder(b, BORDER_IDLE) end
+        end
+    end
+end
+
+-- -----------------------------------------------------------------------------
+-- Événements / events
+-- -----------------------------------------------------------------------------
+local function later()
+    if B.scheduled then return end
+    B.scheduled = true
+    C_Timer.After(0.5, function()
+        B.scheduled = nil
+        local ok, err = pcall(B.Apply)
+        if not ok then ns.Diag.Error("apply", err) end
+    end)
+end
+
+ns.OnLogin(function()
+    local _, class = UnitClass("player")
+    B.isPaladin = (class == "PALADIN")
+    if not B.isPaladin then
+        ns.Diag.Log("Personnage non paladin : barre désactivée.")
+        return
+    end
+    B.Build()
+    B.Apply()
+    for _, ev in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+        ns.RegisterEvent(ev, later)
+    end
+    ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
+        if B.pending then B.Apply() end
+    end)
+    ns.RegisterEvent("UPDATE_BINDINGS", function() B.RefreshKeys(); ns.Fire("BINDING_CHANGED") end)
+    ns.RegisterEvent("CVAR_UPDATE", function(_, name)
+        if name == "ActionButtonUseKeyDown" or name == "ACTION_BUTTON_USE_KEY_DOWN" then B.ApplyClicks() end
+    end)
+end)
