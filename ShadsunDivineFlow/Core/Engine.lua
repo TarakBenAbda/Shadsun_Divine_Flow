@@ -115,12 +115,21 @@ function E.Snapshot()
         -- Écho visible mais d'une autre instance que celle suivie : inconnu
         -- Visible echo from another instance than the tracked one: unknown
         if tc and hiddenCount and echoInst and T.echo.inst ~= echoInst then tc = nil end
+        -- « 0 lu avant le combat » sans instance suivie : un nouvel écho ne
+        -- serait pas vu → inconnu / "0 read before combat" with no tracked
+        -- instance: a new echo would go unseen → unknown
+        if tc and T.echo.inst == nil then
+            T.FindEcho()
+            if not T.findOk then tc = nil end
+        end
         if tc then st.echo, st.echoKnown, st.echoSource = tc, true, T.echo.source
         else st.echo, st.echoKnown, st.echoSource = 0, false, "unknown" end
     end
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
     st.forbearance = S.HasEffect(pdebuffs, "forbearance") and true or false
+    -- Débuff à retirer par Épuration / debuff to remove with Cleanse
+    st.dispel = S.Known("cleanse") and S.Dispellable("player") or false
     st.aura = false
     for _, k in ipairs(AURAS) do if S.HasSpellAura(buffs, k) then st.aura = true; break end end
     st.blessing = false
@@ -239,8 +248,9 @@ E.UTIL_ROLE = {
 }
 function E.UtilityRole(key) return E.UTIL_ROLE[key] end
 
--- Boutons utilitaires à signaler : seulement la bénédiction et l'aura
--- recommandées quand tu n'en as aucune, et la Fureur vertueuse en Protection.
+-- Boutons utilitaires à signaler : la bénédiction et l'aura recommandées
+-- quand tu n'en as aucune, la Fureur vertueuse en Protection, et Épuration
+-- quand un débuff que tu peux retirer est sur toi.
 -- Utility buttons to flag: only the recommended blessing / aura when none is up.
 function E.UtilityNeeds(spec, st)
     local need = {}
@@ -248,6 +258,7 @@ function E.UtilityNeeds(spec, st)
     for _, k in ipairs(SIT.UTILITY[spec] or {}) do inList[k] = true end
     local rec = E.Recommended(spec, st)
     if spec == "prot" and not st.rf and inList.rf then need.rf = true end
+    if st.dispel and inList.cleanse then need.cleanse = true end
     if not st.aura and rec.aura and inList[rec.aura] then need[rec.aura] = true end
     if not st.blessing and rec.blessing and inList[rec.blessing] then need[rec.blessing] = true end
     return need

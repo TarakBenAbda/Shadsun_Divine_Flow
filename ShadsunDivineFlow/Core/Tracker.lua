@@ -261,8 +261,11 @@ end
 T.echo = { inst = nil, count = 0, at = 0, source = "none" }
 -- Trace des événements d'aura et des échos pendant les combats (diagnostic)
 -- Aura event and echo trace during fights (diagnostic)
-T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unreadable = 0, found = 0, guesses = 0 }
+T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unreadable = 0, found = 0 }
 T.echoLog = {}
+-- Pas d'estimation : en 0.3.10, une aura nouvelle sous Autorité était prise
+-- pour l'écho ; débuffs et effets d'arme faussaient le compte (vu en jeu).
+-- No guessing: a new aura under Command was taken for the echo in 0.3.10.
 local function logEcho(what)
     local e = T.echo
     T.echoLog[#T.echoLog + 1] = string.format("%.1f %s=%d", GetTime(), what, e.count)
@@ -307,13 +310,18 @@ function T.FindEcho()
     local CU = C_UnitAuras
     if not CU then return nil end
     local l = learned()
+    -- T.findOk : le jeu a-t-il répondu (même « aucun écho ») ? Sinon un nouvel
+    -- écho passerait inaperçu. T.findOk: did the client answer at all?
+    T.findOk = false
     if l.echoId and CU.GetPlayerAuraBySpellID then
         local ok, a = pcall(CU.GetPlayerAuraBySpellID, l.echoId)
+        if ok then T.findOk = true end
         if ok and type(a) == "table" then return U.Plain(a.auraInstanceID), a end
     end
     if CU.GetAuraDataBySpellName then
         for _, n in ipairs(T.EchoNames()) do
             local ok, a = pcall(CU.GetAuraDataBySpellName, "player", n, "HELPFUL")
+            if ok then T.findOk = true end
             if ok and type(a) == "table" then return U.Plain(a.auraInstanceID), a end
         end
     end
@@ -385,7 +393,11 @@ function T.OnUnitAura(unitTarget, info)
     st.added, st.updated, st.removed = st.added + #added, st.updated + #updated, st.removed + #removed
     if #added + #updated + #removed == 0 then st.unreadable = st.unreadable + 1 end
     local before = e.count
-    if e.inst and has(removed, e.inst) then e.inst, e.count, e.at = nil, 0, now end
+    if e.inst and has(removed, e.inst) then
+        e.inst, e.count, e.at = nil, 0, now
+        T.FindEcho()
+        e.source = T.findOk and "events" or "none"
+    end
     if #added > 0 then
         local inst, a = T.FindEcho()
         if inst then st.found = st.found + 1 end
@@ -393,26 +405,13 @@ function T.OnUnitAura(unitTarget, info)
             local c = plainCount(a)
             e.inst, e.at = inst, now
             e.count, e.source = c or 1, c and "read" or "events"
-        elseif not inst and not e.inst and T.Seal(now) == "command" then
-            -- Le jeu refuse aussi de dire quelle aura est apparue : une seule
-            -- nouvelle aura, sous Sceau d'autorité, sans sort lancé juste avant
-            -- (pas un sceau ni une bénédiction) = l'écho (estimé).
-            -- Client won't say which aura appeared: a single new aura under
-            -- Seal of Command with no cast just before = the echo (estimated).
-            local fresh = {}
-            for _, id in ipairs(added) do if not T.inst[id] then fresh[#fresh + 1] = id end end
-            local p = T.pending
-            if #fresh == 1 and not (p and now - p.at <= 1.5) then
-                e.inst, e.at, e.count, e.source = fresh[1], now, 1, "guess"
-                st.guesses = st.guesses + 1
-            end
         end
     end
     if e.inst and has(updated, e.inst) then
         local _, a = T.FindEcho()
         local c = plainCount(a)
         if c then e.count, e.source = c, "read"
-        else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), (e.source == "guess") and "guess" or "events" end
+        else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), "events" end
         e.at = now
     end
     if e.count ~= before then logEcho(e.source) end

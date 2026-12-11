@@ -392,6 +392,15 @@ bar:SetAttribute("page", 3)
 check("Recharges effacées sans Cooldown:Clear() (absent du client)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 check("Aucune erreur interne (guidage Vindicte)", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 
+-- Débuff retirable par Épuration (filtre HARMFUL|RAID) / dispellable debuff
+auras.player["HARMFUL|RAID"] = { { "Poison corrosif" } }
+tick(ns)
+check("Débuff retirable sur toi : Épuration en rouge dans l'utilitaire et message en tête",
+    ns.Bar.utilNeed.cleanse == true and (ns.Bar.last.alerts[1] or {})[1] == "Débuff à retirer sur toi : Épuration (barre utilitaire)")
+auras.player["HARMFUL|RAID"] = {}
+tick(ns)
+check("Débuff retiré : Épuration plus signalée", not ns.Bar.utilNeed.cleanse)
+
 -- Valeurs secrètes du client (vie, auras de la cible) / client secret values
 local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
 _G.issecretvalue = function(v) return v == SECRET end
@@ -560,7 +569,7 @@ do
         local stR = ns.Bar.last.st
         check("Lecture des auras refusée en combat : pas de « Remets le sceau » (sceau suivi)", stR.seal == "command"
             and stR.hidden.failed and nowKey(ns) ~= "command", tostring(stR.seal) .. "/" .. tostring(nowKey(ns)))
-        -- L'écho apparaît (aura nouvelle, aucun sort lancé juste avant)
+        -- Une aura apparaît (écho ? débuff ? effet d'arme ?) : pas d'estimation
         M.time = M.time + 3
         M.FireEvent("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = { { auraInstanceID = 802 } } })
         M.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 802 } })
@@ -568,16 +577,22 @@ do
         tick(ns)
         local swapR = false
         for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "swap" then swapR = true end end
-        check("Lecture refusée : écho estimé (nouvelle aura sous Autorité) et compté jusqu'à 3 → « passe en Piété »",
-            ns.Bar.last.st.echo == 3 and ns.Bar.last.st.echoSource == "guess" and swapR, ns.Bar.last.st.echo)
-        M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { 802 } })
+        check("Lecture refusée : aura inconnue jamais prise pour l'écho (pas de « passe en Piété » trop tôt, vu en jeu)",
+            ns.Bar.last.st.echoKnown == false and not swapR and nowKey(ns) ~= "righteousness", tostring(ns.Bar.last.st.echo))
+        -- Débuff à retirer, lecture refusée : vu par les emplacements (GetAuraSlots)
+        C_UnitAuras.GetAuraSlots = function(_, f) if f == "HARMFUL|RAID" then return nil, 7 end return nil end
         tick(ns)
-        check("Lecture refusée : écho consommé → 0", ns.Bar.last.st.echo == 0)
+        local cl = utilOf and utilOf(ns, "cleanse")
+        check("Lecture refusée : débuff retirable vu par ses emplacements → Épuration signalée", ns.Bar.last.st.dispel == true
+            and ns.Bar.utilNeed.cleanse == true and (ns.Bar.last.alerts[1] or {})[1]:find("Épuration", 1, true) ~= nil)
+        C_UnitAuras.GetAuraSlots = function() return nil end
+        tick(ns)
+        check("Plus de débuff : Épuration n'est plus signalée", ns.Bar.last.st.dispel == false and not ns.Bar.utilNeed.cleanse)
+        C_UnitAuras.GetAuraSlots = nil
         local repR = ns.Diag.Report()
         check("Diagnostic : lecture refusée, dernier relevé, événements d'aura et trace des échos affichés",
             repR:find("Lecture des auras refusée", 1, true) and repR:find("Dernier relevé en combat", 1, true)
-            and repR:find("Événements d'aura :", 1, true) and repR:find("estimé 1", 1, true)
-            and repR:find("guess=3", 1, true) ~= nil)
+            and repR:find("Événements d'aura :", 1, true) and repR:find("Débuff à retirer", 1, true) ~= nil)
         C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = realIdx, realPABS, realName
         -- Nom lisible, nombre caché : pas de « 1 » inventé
         C_UnitAuras.GetAuraDataByIndex = function(n, i, f)

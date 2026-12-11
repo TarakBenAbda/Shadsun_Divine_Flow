@@ -273,6 +273,34 @@ function S.Auras(unit, filter)
     return out
 end
 
+-- Débuff que TU peux retirer sur toi (filtre « HARMFUL|RAID » du jeu :
+-- poison, maladie, magie selon tes sorts). Trois méthodes, car le jeu peut en
+-- refuser certaines en combat. Renvoie true, false, ou nil (inconnu).
+-- Debuff YOU can dispel on yourself (game's "HARMFUL|RAID" filter).
+-- Three methods; returns true, false or nil (unknown).
+function S.Dispellable(unit)
+    unit = unit or "player"
+    local F = "HARMFUL|RAID"
+    local CU = C_UnitAuras
+    if CU and CU.GetAuraDataByIndex then
+        local ok, a = try(CU.GetAuraDataByIndex, unit, 1, F)
+        if ok then return a ~= nil end
+    end
+    if CU and CU.GetAuraSlots then
+        local ok, n = pcall(function() return select("#", CU.GetAuraSlots(unit, F)) end)
+        if ok and type(n) == "number" then return n > 1 end
+    end
+    if CU and CU.GetUnitAuraInstanceIDs then
+        local ok, n = pcall(function() local ids = CU.GetUnitAuraInstanceIDs(unit, F); return ids and #ids or 0 end)
+        if ok and type(n) == "number" then return n > 0 end
+    end
+    if UnitAura then
+        local ok, n = try(UnitAura, unit, 1, F)
+        if ok then return n ~= nil end
+    end
+    return nil
+end
+
 -- -----------------------------------------------------------------------------
 -- Grimoire / spellbook
 -- -----------------------------------------------------------------------------

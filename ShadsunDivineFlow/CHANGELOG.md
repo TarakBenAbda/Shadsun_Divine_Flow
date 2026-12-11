@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.3.12 – décembre 2026
+- Corrigé : « passe en Sceau de piété » conseillé avant 3 charges. Quand le jeu refuse de lister tes buffs en combat, la 0.3.10 prenait la première aura apparue sous Autorité pour l'écho ; un débuff ou un effet d'arme faussait le compte. Cette estimation est retirée : sans compte sûr, aucun échange n'est conseillé et le rappel « à 3, passe en Piété » s'affiche.
+- Nouveau : Épuration signalée (bouton en rouge dans la barre utilitaire et message en tête) quand un débuff que tu peux retirer est sur toi (poison, maladie, magie). L'add-on utilise le filtre du jeu qui ne garde que les débuffs retirables par toi, avec trois méthodes de lecture si le jeu en refuse une en combat.
+- /sdf diag : ligne « Débuff à retirer (Épuration) ».
+
 ## 0.3.11 – décembre 2026
 - Corrigé : erreur au chargement « Attempt to register unknown event LEARNED_SPELL_IN_TAB » (événement absent de WoW Forever, désormais ignoré).
 - /sdf diag : nombre d'événements d'aura reçus en combat (ajoutées, mises à jour, retirées, illisibles), écho trouvé ou estimé, et trace des charges d'écho pendant les combats, pour vérifier le compteur après coup.

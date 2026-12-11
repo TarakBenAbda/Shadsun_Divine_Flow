@@ -120,8 +120,9 @@ function D.Report()
         end
         local l = db.learned or {}
         local as = T.auraStats
-        add(string.format("Événements d'aura : %d (dont %d en combat) · ajoutées %d · mises à jour %d · retirées %d · illisibles %d · écho trouvé %d · estimé %d",
-            as.events, as.combat, as.added, as.updated, as.removed, as.unreadable, as.found, as.guesses))
+        add(string.format("Événements d'aura : %d (dont %d en combat) · ajoutées %d · mises à jour %d · retirées %d · illisibles %d · écho trouvé %d",
+            as.events, as.combat, as.added, as.updated, as.removed, as.unreadable, as.found))
+        add("Débuff à retirer (Épuration) : " .. tostring(ns.Spells.Dispellable("player")))
         add("Échos pendant les combats : " .. (#T.echoLog > 0 and table.concat(T.echoLog, ", ") or "aucun changement"))
         add("Échos d'autorité : " .. tostring(T.echo.count) .. " · source " .. tostring(T.echo.source) .. " · instance "
             .. tostring(T.echo.inst) .. " · identifiant appris " .. tostring(l.echoId) .. " · nom " .. tostring(l.echoName))

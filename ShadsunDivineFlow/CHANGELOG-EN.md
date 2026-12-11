@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.12 – December 2026
+- Fixed: "switch to Seal of Righteousness" suggested before 3 stacks. When the client refuses to list your buffs in combat, 0.3.10 took the first aura appearing under Command for the echo; a debuff or weapon proc skewed the count. That estimate is removed: without a reliable count no swap is suggested and the "at 3, switch to Righteousness" reminder is shown.
+- New: Cleanse flagged (red button on the utility bar and first message) when a debuff you can remove is on you (poison, disease, magic). Uses the game's filter that keeps only debuffs you can dispel, with three read methods in case one is refused in combat.
+- /sdf diag: "Debuff to remove (Cleanse)" line.
+
 ## 0.3.11 – December 2026
 - Fixed: load error "Attempt to register unknown event LEARNED_SPELL_IN_TAB" (event missing on WoW Forever, now ignored).
 - /sdf diag: aura events received in combat (added, updated, removed, unreadable), echo found or estimated, and a trace of echo stacks during fights, to check the counter afterwards.

@@ -47,8 +47,15 @@ SIT.helpers = { sealOn = sealOn, openerWanted = openerWanted, crusaderPhase = cr
 local SWAP = { "righteousness", function(st) return st.seal == "command" and st.echo >= 3 end,
     "3 échos : passe en Piété pour le prochain coup" }
 
+-- Débuff à retirer sur toi : en tête des messages
+-- Debuff to remove on you: first message
+local function dispelAlert(st, out)
+    if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)" } end
+end
+
 -- Alertes communes à la Vindicte / shared Retribution alerts
 local function retAlerts(st, out)
+    dispelAlert(st, out)
     if st.seal == "command" and st.echo >= 3 then
         out[#out + 1] = { "3 échos : passe en Sceau de piété", big = true, key = "swap" }
     elseif st.seal == "righteousness" and st.echo > 0 then
@@ -61,6 +68,7 @@ local function retAlerts(st, out)
 end
 
 local function protAlerts(st, out)
+    dispelAlert(st, out)
     if not st.rf and (st.combat or st.t.hostile) then
         out[#out + 1] = { "Fureur vertueuse absente : pas de menace bonus", big = true, key = "rf" }
     end

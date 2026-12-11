@@ -83,6 +83,7 @@ ns.EN = {
     ["Appuyez sur la touche voulue (avec Maj, Ctrl ou Alt si vous voulez). Échap : annuler."] = "Press the key you want (with Shift, Ctrl or Alt if you like). Escape: cancel.",
     ["Attaque automatique : attends la prochaine recharge"] = "Auto attack: wait for the next cooldown",
     ["Aucun sceau actif"] = "No active seal",
+    ["Débuff à retirer sur toi : Épuration (barre utilitaire)"] = "Debuff to remove on you: Cleanse (utility bar)",
     ["Charges de Courroux descellé cachées en combat : à 3, passe en Piété"] = "Unsealed Wrath stacks hidden in combat: at 3, switch to Righteousness",
     ["Aucune urgence : vie au-dessus du seuil"] = "No emergency: health above the threshold",
     ["Aura de concentration : sorts moins interrompus."] = "Concentration Aura: spells less interrupted.",
