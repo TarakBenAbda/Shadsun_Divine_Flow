@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0-rc.1 – December 2026 (release candidate, to be validated in game)
+- Reworked combat engine: every suggestion checks range, cooldown, mana, talent and target state. What cannot be verified is no longer asserted: the suggestion turns orange with the reason ("range unknown", "estimated cooldown", "health unknown"...). Hovering the suggested button shows its goal and the skipped spells.
+- Colours: green = suggested and verified; orange = for you to check or step to watch; blue = next; red = alert; grey = waiting or information unavailable.
+- Health and mana hidden by the game are never replaced by 100% any more. The Emergency bar no longer says "No emergency" when your health is unknown, and says "No defensive available" when everything is on cooldown.
+- Cooldowns: fallback values fixed for Forever (Holy Strike 12 s, Holy Shock 10 s, Lay on Hands 20 min); no made-up value for Swift Judgement; learned cooldowns are cleared when your spells or talents change.
+- Casts tracked whatever their source (Divine Flow bar, game bars, macros); a failed attempt is no longer counted.
+- "Next" anticipates the effect of the first spell (e.g. Crusader → Judgement → Command) and sequences (Hammer of Justice then Judgement, Swift Judgement then Judgement...) guide the next step.
+- Unsealed Wrath: no echo is counted per buff update any more; going back to Command waits for the echo to disappear ("Wait for your next successful melee hit"), or asks you to check yourself when the game does not show it.
+- Without Seal of Command (before the talent): Seal of Righteousness suggested. Without Seal of Fury: Seal of Righteousness in Protection.
+- Taking aggro back: the game's threat API when readable; a target held by another tank is not taken back; taunt in orange when threat is unreadable.
+- Lay on Hands and Flash of Light on the Emergency bar: always on yourself. Cleanse: on yourself, Shift + click for the targeted ally.
+- Forbearance tracked from your casts when it cannot be read; no second defensive while one is active.
+- New combat recorder: /sdf record start | stop | export | clear | status, and Diagnostic tab ("Report" dropdown).
+- Guide: for each situation, recommended talents, when to switch, what to do if a spell is missing, what the add-on cannot see.
+- Settings: automatic migration, nothing is lost (position, size, keys, preferences, learned data).
 ## 0.4.7 – December 2026
 - Fixed: Seal of Command expiry went unnoticed in combat. When the game gave no end time for the seal, the add-on thought it permanent. It now uses the learned duration (30 s): on expiry, "Now: Seal of Command" comes back.
 - New message "No seal up: reapply [icon] Seal of Command" (also in the centre of the screen if alerts are on), and "[icon] Seal of Command is ending: reapply it" in the last 3 seconds. In Protection, the same with Seal of Fury.

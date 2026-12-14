@@ -1,5 +1,20 @@
 # Journal des modifications
 
+## 0.5.0-rc.1 – décembre 2026 (version candidate, à valider en jeu)
+- Moteur de combat revu : chaque conseil vérifie la portée, la recharge, le mana, le talent et l'état de la cible. Ce qui ne peut pas être vérifié n'est plus affirmé : le conseil passe en orange avec la raison (« portée inconnue », « recharge estimée », « vie inconnue »…). Le survol du bouton conseillé montre son objectif et les sorts écartés.
+- Couleurs : vert = conseillé et vérifié ; orange = à vérifier par toi ou étape à surveiller ; bleu = ensuite ; rouge = alerte ; gris = attente ou information indisponible.
+- Vie et mana cachés par le jeu : plus jamais remplacés par 100 %. La barre Urgence n'affiche plus « Aucune urgence » quand ta vie est inconnue, et dit « Aucun défensif disponible » quand tout est en recharge.
+- Recharges : valeurs de secours corrigées pour Forever (Frappe sacrée 12 s, Horion sacré 10 s, Imposition des mains 20 min) ; Jugement rapide sans valeur inventée ; les recharges apprises sont effacées quand tes sorts ou tes talents changent.
+- Lancements suivis quelle que soit leur origine (barre Divine Flow, barres du jeu, macros) ; une tentative ratée n'est plus comptée.
+- « Ensuite » anticipe l'effet du premier sort (exemple : Croisé → Jugement → Autorité) et des enchaînements (Marteau de la justice puis Jugement, Jugement rapide puis Jugement…) guident l'étape suivante.
+- Courroux descellé : aucun écho n'est plus compté à chaque mise à jour du buff ; le retour en Autorité attend la disparition de l'écho (« Attends ton prochain coup réussi »), ou te demande de vérifier toi-même si le jeu ne la montre pas.
+- Sans Sceau d'autorité (avant le talent) : Sceau de piété conseillé. Sans Sceau de fureur : Sceau de piété en Protection.
+- Reprise d'aggro : API de menace du jeu quand elle est lisible ; un autre tank qui a la cible n'est pas repris ; provocation en orange quand la menace est illisible.
+- Imposition des mains et Éclair lumineux de la barre Urgence : toujours sur toi. Épuration : sur toi, Maj + clic pour l'allié ciblé.
+- Longanimité suivie depuis tes lancements quand elle n'est pas lisible ; pas de deuxième défensif tant qu'un défensif est actif.
+- Nouvel enregistreur de combat : /sdf record start | stop | export | clear | status, et onglet Diagnostic (liste « Rapport »).
+- Guide : pour chaque situation, talents conseillés, quand changer de situation, quoi faire si un sort manque, ce que l'add-on ne peut pas voir.
+- Réglages : migration automatique, rien n'est perdu (position, taille, touches, préférences, données apprises).
 ## 0.4.7 – décembre 2026
 - Corrigé : l'expiration du Sceau d'autorité passait inaperçue en combat. Quand le jeu ne donnait pas l'heure de fin du sceau, l'add-on le croyait permanent. Il prend maintenant la durée apprise (30 s) : à l'expiration, « Maintenant : Sceau d'autorité » revient.
 - Nouveau message « Plus de sceau actif : remets [icône] Sceau d'autorité » (aussi au centre de l'écran si les alertes sont activées), et « [icône] Sceau d'autorité se termine : remets-le » dans les 3 dernières secondes. En Protection, même chose avec le Sceau de fureur.

@@ -532,7 +532,9 @@ function S.RangeState(key)
         probe = nil
         for _, k in ipairs({ "strike", "hotr" }) do if S.Known(k) then probe = k; break end end
         if not probe then
-            if CheckInteractDistance then
+            -- Hors combat seulement : la fonction peut être protégée en combat
+            -- (fenêtre « action bloquée »). / Out of combat only: may be protected.
+            if CheckInteractDistance and not InCombatLockdown() then
                 local ok, v = pcall(CheckInteractDistance, "target", 3)
                 v = ok and U.Plain(v) or nil
                 if v == true or v == 1 then return "ok" end
