@@ -151,32 +151,41 @@ function S.Texture(spell)
     return icon
 end
 
--- Début et durée de la recharge ; 3e valeur vraie si le jeu les cache (combat).
--- Cooldown start and duration; 3rd value true when hidden by the client.
+-- Début et durée de la recharge, puis l'état de la lecture :
+--   "plain" (lue), "secret" (cachée par le jeu), "error" (API absente, en
+--   erreur ou sans réponse). Seul "plain" est une donnée confirmée.
+-- 0.4.x / rc.1 renvoyaient 0, 0 (disponible) quand l'API échouait.
+-- Cooldown start and duration, then the read status: only "plain" is confirmed.
 local function isSecret(v) return issecretvalue ~= nil and v ~= nil and issecretvalue(v) or false end
 function S.RawCooldown(spell)
     if C_Spell and C_Spell.GetSpellCooldown then
         local ok, info = try(C_Spell.GetSpellCooldown, spell)
         if ok and type(info) == "table" then
-            if isSecret(info.startTime) or isSecret(info.duration) then return 0, 0, true end
-            return tonumber(info.startTime) or 0, tonumber(info.duration) or 0, false
+            if isSecret(info.startTime) or isSecret(info.duration) then return nil, nil, "secret" end
+            local st_, du = tonumber(info.startTime), tonumber(info.duration)
+            if st_ and du then return st_, du, "plain" end
         end
     end
     local ok, start, duration = try(GetSpellCooldown, spell)
     if ok and start ~= nil then
-        if isSecret(start) or isSecret(duration) then return 0, 0, true end
-        return tonumber(start) or 0, tonumber(duration) or 0, false
+        if isSecret(start) or isSecret(duration) then return nil, nil, "secret" end
+        local st_, du = tonumber(start), tonumber(duration)
+        if st_ and du then return st_, du, "plain" end
     end
-    return 0, 0, false
+    return nil, nil, "error"
 end
 
--- Utilisable ? (utilisable, manque de mana) / usable, out of mana
--- Valeur cachée par le jeu : supposée utilisable (le jeu refusera sinon).
--- Hidden value: assumed usable (the game refuses otherwise).
+-- Utilisable ? (utilisable, manque de mana, état de la lecture)
+-- Valeur cachée ou illisible : supposée utilisable (le jeu refusera sinon),
+-- mais l'état "secret" / "error" empêche toute recommandation « vérifiée ».
+-- Usable, out of mana, read status; hidden or unreadable → assumed usable but
+-- never "verified".
 function S.PlainUsable(usable, noMana)
-    if isSecret(usable) then usable = true end
-    if isSecret(noMana) then noMana = false end
-    return usable and true or false, noMana and true or false
+    local status = "plain"
+    if isSecret(usable) then usable = true; status = "secret" end
+    if isSecret(noMana) then noMana = false; status = "secret" end
+    if usable == nil then usable = true; status = "error" end
+    return usable and true or false, noMana and true or false, status
 end
 function S.RawUsable(spell)
     if C_Spell and C_Spell.IsSpellUsable then
@@ -185,7 +194,7 @@ function S.RawUsable(spell)
     end
     local ok, usable, noMana = try(IsUsableSpell, spell)
     if ok then return S.PlainUsable(usable, noMana) end
-    return true, false
+    return true, false, "error"
 end
 
 -- Portée : true, false, ou nil (inconnue / sans objet)
@@ -455,17 +464,20 @@ function S.Icon(key) local r = S.resolved[key]; return r and r.icon or 134400 en
 function S.CooldownInfo(key, now)
     now = now or GetTime()
     local T = ns.Tracker
-    local start, duration, secret = S.RawCooldown(S.Name(key))
-    if secret then
-        if T then T.hidden.cooldowns = true; return T.Cooldown(key, now) end
+    local start, duration, status = S.RawCooldown(S.Name(key))
+    if status ~= "plain" then
+        if T then
+            if status == "secret" then T.hidden.cooldowns = true end
+            return T.Cooldown(key, now)
+        end
         return 0, 0
     end
-    if start and start > 0 and duration and duration > 1.6 then
+    if start > 0 and duration > 1.6 then
         if T then T.LearnCooldown(key, duration); T.cdStart[key] = start end
         return start, duration
     end
     if T and T.cdStart[key] and start == 0 then T.cdStart[key] = nil end
-    return start or 0, duration or 0
+    return start, duration
 end
 
 function S.Remaining(key, now)
@@ -494,10 +506,10 @@ function S.CdState(key, now)
     now = now or GetTime()
     local T = ns.Tracker
     if not S.Known(key) then return { state = "unknown", source = "none", confirmed = false, remaining = math.huge } end
-    local start, duration, secret = S.RawCooldown(S.Name(key))
-    if not secret then
+    local start, duration, status = S.RawCooldown(S.Name(key))
+    if status == "plain" then
         local rem = 0
-        if start and start > 0 and duration and duration > 1.6 then
+        if start > 0 and duration > 1.6 then
             if T then T.LearnCooldown(key, duration); T.cdStart[key] = start end
             rem = math.max(0, start + duration - now)
         elseif T and T.cdStart[key] and start == 0 then
@@ -505,17 +517,24 @@ function S.CdState(key, now)
         end
         return { state = rem <= 0.25 and "ready" or "cooling", source = "read", confirmed = true, remaining = rem }
     end
-    if T then T.hidden.cooldowns = true end
-    local src = "none"
-    if T then src = select(2, T.CdDuration(key)) end
-    -- Lancé pendant ce combat sans durée connue : on ne sait pas
-    -- Cast during this fight with no known duration: unknown
+    if T and status == "secret" then T.hidden.cooldowns = true end
+    local src, dur = "none", 0
+    if T then dur, src = T.CdDuration(key) end
+    -- Lancé récemment sans durée connue : on ne sait pas
+    -- Cast recently with no known duration: unknown
     if src == "none" and T and T.casts[key] and (now - T.casts[key]) < 600 then
         return { state = "unknown", source = "none", confirmed = false, remaining = 0 }
     end
     local rem = T and T.Remaining(key, now) or 0
-    return { state = rem <= 0.25 and "ready" or "cooling", source = (rem > 0 or (T and T.casts[key])) and src or "idle",
-        confirmed = false, remaining = rem }
+    if rem > 0 or (T and T.casts[key]) then
+        return { state = rem <= 0.25 and "ready" or "cooling", source = src, confirmed = false, remaining = rem }
+    end
+    -- Jamais lancé depuis le chargement : disponible seulement si le suivi
+    -- couvre toute la recharge (chargement plus ancien que la recharge, aucun
+    -- lancement non identifié) ; sinon recharge non lisible.
+    -- Never cast since load: ready only if tracking covers the whole cooldown.
+    local covered = T and T.since and (now - T.since) > math.max(dur, 1.6) and not T.TrackingGap(now)
+    return { state = "ready", source = covered and "idle" or "unreadable", confirmed = false, remaining = 0 }
 end
 
 -- Portée d'un sort pour la cible actuelle / range for the current target
@@ -550,7 +569,7 @@ function S.RangeState(key)
 end
 
 function S.Usable(key)
-    if not S.Known(key) then return false, false end
+    if not S.Known(key) then return false, false, "plain" end
     return S.RawUsable(S.Name(key))
 end
 
