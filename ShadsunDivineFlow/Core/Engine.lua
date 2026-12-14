@@ -45,14 +45,14 @@ end
 local function echoCount(buffs)
     for _, key in ipairs({ "unsealed", "echoCommand" }) do
         local ok, a = S.HasEffect(buffs, key)
-        if ok then return math.max(a.count or 0, 1), a.countHidden, a.instance, a.expires end
+        if ok then return math.max(a.count or 0, 1), a.countHidden, a.instance, a.expires, a.name end
     end
     local cmdName = U.Norm(S.Name("command"))
     local cmdIcon = S.Icon("command")
     for _, b in ipairs(buffs) do
         if b.norm ~= cmdName and ((b.icon and b.icon == cmdIcon and (b.count or 0) > 0)
             or (b.norm and (b.norm:find("echo", 1, true) or b.norm:find("écho", 1, true)))) then
-            return math.max(b.count or 0, 1), b.countHidden, b.instance, b.expires
+            return math.max(b.count or 0, 1), b.countHidden, b.instance, b.expires, b.name
         end
     end
     return 0, false
@@ -115,7 +115,15 @@ function E.Snapshot()
     st.hidden = { auras = unread, counts = hid.counts or false, failed = hid.failed or false }
     st.buffs = buffs
     for _, k in ipairs(SEALS) do
-        if S.Known(k) and S.HasSpellAura(buffs, k) then st.seal = k; st.sealSrc = "read"; break end
+        local on, a = S.HasSpellAura(buffs, k)
+        if S.Known(k) and on then st.seal = k; st.sealSrc = (a and a.recalled) and "tracked" or "read"; break end
+    end
+    -- 0.5.0-rc.3 : buffs lisibles sans sceau → le sceau suivi est démenti
+    -- définitivement (il ne reviendra pas si la lecture se perd ensuite).
+    -- Readable buffs without a seal: the tracked seal is permanently voided.
+    if T and not unread and not st.seal and T.seal and (st.now - (T.casts[T.seal] or 0)) > E.GRACE then
+        if ns.Recorder then ns.Recorder.Change("contra:seal", T.casts[T.seal] or 0, "Contradiction : sceau suivi mais absent à la lecture") end
+        T.seal, T.sealExp, T.sealInst, T.sealLast = nil, nil, nil, nil
     end
     -- Noms cachés en combat : sceau suivi d'après tes lancements (le Jugement
     -- ne consomme plus le sceau dans Forever), ajouté aux auras pour le minuteur.
@@ -139,8 +147,17 @@ function E.Snapshot()
     -- Estimated end passed but seal still read: remaining time unknown
     if st.sealLeft and st.sealLeft < 0 then st.sealLeft = nil end
     st.src.seal = st.seal and (st.sealSrc or "read") or (unread and "unknown" or "read")
+    -- État du sceau : confirmed (lu), absent (lecture fiable sans sceau),
+    -- tracked (suivi / estimé), unknown (illisible, rien de suivi).
+    -- Seal state: confirmed, absent (reliable read), tracked, unknown.
+    if st.seal then st.sealState = (st.sealSrc == "read" and not unread) and "confirmed" or "tracked"
+    else st.sealState = unread and "unknown" or "absent" end
+    -- Illisible, mais la fin estimée du dernier sceau lancé est passée
+    -- Unreadable, but the estimated end of the last cast seal has passed
+    local last = T and T.sealLast
+    st.sealProbablyExpired = st.sealState == "unknown" and last ~= nil and T.casts[last.key] == last.castAt and last.key or nil
     -- Échos (Courroux descellé) : jamais inventés / echoes: never made up
-    local n, hiddenCount, echoInst, echoExp = echoCount(buffs)
+    local n, hiddenCount, echoInst, echoExp, echoName = echoCount(buffs)
     local conf
     if not unread and not hiddenCount then
         st.echo, conf = n, "confirmed"
@@ -168,11 +185,20 @@ function E.Snapshot()
     st.echoKnown = (conf == "confirmed")
     st.echoMin = (conf == "minimum") and st.echo or nil
     st.echoSource = st.echoKnown and ((T and T.echo.source) or "read") or (conf == "minimum" and "events" or "unknown")
-    st.unsealed = T and T.HasUnsealed() or false
+    -- Talent : confirmed (IsPlayerSpell ou écho lu), absent, possible
+    -- (identifiant appris mais rien de vérifiable), unknown.
+    -- Seul un écho (Écho d'autorité…) lu en clair prouve le talent
+    if T and n > 0 and not unread and T.IsEchoName(echoName) then T.echoSeenAt = st.now end
+    st.unsealedState = T and T.UnsealedState() or "unknown"
+    st.unsealed = (st.unsealedState == "confirmed" or st.unsealedState == "possible")
     st.echoState = T and T.EchoState(st.now, st.seal) or "inactive"
     st.src.echo = conf
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
+    -- Bouclier sacré : lu actif, ou suivi actif quand les buffs sont illisibles
+    -- Holy Shield: read active, or tracked active when buffs are unreadable
+    st.holyShieldRead = (not unread) and (S.HasSpellAura(buffs, "holyShield") and true or false)
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
+    st.holyShieldTracked = unread and T and T.Active("holyShield", st.now) or false
     -- Longanimité : lue, sinon suivie depuis tes lancements (Bouclier divin,
     -- Protection divine, Rempart de templier). / Forbearance: read, else tracked.
     -- 0.5.0-rc.2 : lecture fiable prioritaire ; le suivi ne sert que si la
@@ -184,6 +210,7 @@ function E.Snapshot()
     local fTracked = T and T.Forbearance(st.now) or false
     if debReadable and not fRead and fTracked and T.forbearanceAt and st.now - T.forbearanceAt > E.GRACE then
         fTracked = false
+        T.forbearanceAt = nil     -- démenti définitif / permanently voided
         if ns.Recorder then ns.Recorder.Change("contra:forb", T.forbearanceAt, "Contradiction : Longanimité suivie mais absente à la lecture") end
     end
     st.forbearance = fRead or fTracked
@@ -194,7 +221,10 @@ function E.Snapshot()
         local read = S.HasSpellAura(buffs, k)
         local tracked = T and T.Active(k, st.now)
         -- Buffs lisibles : le lancement suivi ne compte que pendant le délai du serveur
-        if tracked and not unread and not read and (st.now - (T.casts[k] or st.now)) > E.GRACE then tracked = false end
+        if tracked and not unread and not read and (st.now - (T.casts[k] or st.now)) > E.GRACE then
+            tracked = false
+            T.Void(k)     -- démenti définitif / permanently voided
+        end
         if read or tracked then st.defActive = k; break end
     end
     -- Débuff à retirer par Épuration / debuff to remove with Cleanse
@@ -204,12 +234,18 @@ function E.Snapshot()
     st.blessing = false
     for _, k in ipairs(BLESSINGS) do if S.HasSpellAura(buffs, k, true) then st.blessing = true; break end end
     if unread then
-        local last = E.lastPlain or {}
-        st.aura = st.aura or last.aura or false
-        st.blessing = st.blessing or last.blessing or false
-        st.rf = st.rf or last.rf or false
+        local last = E.lastPlain
+        st.aura = st.aura or (last and last.aura) or false
+        st.blessing = st.blessing or (last and last.blessing) or false
+        -- Fureur vertueuse : lancée depuis la dernière lecture → suivie active ;
+        -- sinon dernière lecture ; sans lecture ni lancement → inconnue.
+        local castAt = T and T.casts.rf
+        if castAt and (not last or castAt > (last.at or 0)) then st.rf, st.rfState = true, "tracked"
+        elseif last then st.rf, st.rfState = last.rf or false, "tracked"
+        else st.rf, st.rfState = false, "unknown" end
     else
-        E.lastPlain = { aura = st.aura, blessing = st.blessing, rf = st.rf }
+        st.rfState = st.rf and "confirmed" or "absent"
+        E.lastPlain = { aura = st.aura, blessing = st.blessing, rf = st.rf, at = st.now }
     end
 
     local t = { exists = safe(UnitExists, "target") and true or false }
@@ -243,8 +279,12 @@ function E.Snapshot()
             end
             return on
         end
-        t.jotc = (S.HasEffect(tdebuffs, "jotc") or tracked("jotc")) and true or false
-        t.jow = (S.HasEffect(tdebuffs, "jow") or tracked("jow")) and true or false
+        t.debuffReadable = tReadable
+        local jr, wr = S.HasEffect(tdebuffs, "jotc") and true or false, S.HasEffect(tdebuffs, "jow") and true or false
+        t.jotcSrc = jr and "read" or nil
+        t.jowSrc = wr and "read" or nil
+        t.jotc = (jr or tracked("jotc")) and true or false
+        t.jow = (wr or tracked("jow")) and true or false
         t.debuffed = t.jotc or t.jow
         -- Étourdissement : lu = sûr ; déduit d'un lancement = supposé
         -- Stun: read = sure; deduced from a cast = assumed
@@ -262,6 +302,14 @@ function E.Snapshot()
     end
     st.t = t
     st.group = safe(IsInGroup) and true or false
+    -- Cible amie (pas toi) : les sorts personnels de tes barres du jeu
+    -- partiraient sur elle. / Friendly target (not you).
+    st.friendlyTarget = false
+    if t.exists and not t.hostile and UnitIsFriend then
+        local f = safe(UnitIsFriend, "player", "target")
+        local me = safe(UnitIsUnit, "target", "player")
+        st.friendlyTarget = (f == true or f == 1) and me ~= true
+    end
     st.judgementReady = S.Ready("judgement", st.now)
     st.judgementSoon = S.Remaining("judgement", st.now) <= 1.5
     st.hidden.cooldowns = T and T.hidden.cooldowns or false
@@ -309,7 +357,7 @@ local function cdOf(st, key)
     return c
 end
 
-function E.Check(r, st, onBar, ignoreCond)
+function E.Check(r, st, onBar)
     local key = r[1]
     if not onBar[key] then return nil end
     local v = { ok = false, unknowns = {} }
@@ -324,6 +372,8 @@ function E.Check(r, st, onBar, ignoreCond)
             return v
         elseif c.state == "unknown" then
             v.unknowns[#v.unknowns + 1] = "recharge inconnue"
+        elseif not c.confirmed and c.source == "uncertain" then
+            v.unknowns[#v.unknowns + 1] = "lancement non confirmé"
         elseif not c.confirmed and c.source == "unreadable" then
             v.unknowns[#v.unknowns + 1] = "recharge non lisible"
         elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= nil then
@@ -354,7 +404,7 @@ function E.Check(r, st, onBar, ignoreCond)
             v.unknowns[#v.unknowns + 1] = (kind == "aoe") and "ennemis au contact non vérifiés" or "portée inconnue"
         end
     end
-    if r[2] and not ignoreCond then
+    if r[2] then
         local ok, res, note = pcall(r[2], st)
         if not ok then
             if ns.Diag then ns.Diag.Error("règle " .. key, res) end
@@ -498,6 +548,8 @@ function E.Evaluate(sit, st)
             now.alternatives[1] = nextR.key
         end
     end
+    -- Objectif des enchaînements terminés / goal of finished sequences
+    if ns.Sequence and not st.simulated then pcall(ns.Sequence.CheckGoal, st) end
     local alerts = {}
     if sit.alerts then
         local ok, err = pcall(sit.alerts, st, alerts, now)
