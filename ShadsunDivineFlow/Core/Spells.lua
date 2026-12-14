@@ -25,46 +25,46 @@ ns.Spells = S
 -- -----------------------------------------------------------------------------
 S.CATALOG = {
     -- Sceaux / seals
-    command       = { id = 20375,   en = "Seal of Command",          fr = "Sceau d'autorité",          seal = true },
-    righteousness = { id = 21084,   en = "Seal of Righteousness",    fr = "Sceau de piété",            seal = true },
-    crusader      = { id = 21082,   en = "Seal of the Crusader",     fr = "Sceau du Croisé",           seal = true },
-    wisdom        = { id = 20166,   en = "Seal of Wisdom",           fr = "Sceau de sagesse",          seal = true },
-    light         = { id = 20165,   en = "Seal of Light",            fr = "Sceau de lumière",          seal = true },
-    justiceSeal   = { id = 20164,   en = "Seal of Justice",          fr = "Sceau de justice",          seal = true },
-    fury          = { id = 1311649, en = "Seal of Fury",             fr = "Sceau de fureur",           seal = true },   -- Forever
+    command       = { id = 20375,   en = "Seal of Command",          fr = "Sceau d'autorité",          seal = true, range = "self" },
+    righteousness = { id = 21084,   en = "Seal of Righteousness",    fr = "Sceau de piété",            seal = true, range = "self" },
+    crusader      = { id = 21082,   en = "Seal of the Crusader",     fr = "Sceau du Croisé",           seal = true, range = "self" },
+    wisdom        = { id = 20166,   en = "Seal of Wisdom",           fr = "Sceau de sagesse",          seal = true, range = "self" },
+    light         = { id = 20165,   en = "Seal of Light",            fr = "Sceau de lumière",          seal = true, range = "self" },
+    justiceSeal   = { id = 20164,   en = "Seal of Justice",          fr = "Sceau de justice",          seal = true, range = "self" },
+    fury          = { id = 1311649, en = "Seal of Fury",             fr = "Sceau de fureur",           seal = true, range = "self" },   -- Forever
     -- Attaques / attacks
-    judgement     = { id = 20271,   en = "Judgement",                fr = "Jugement" },
-    strike        = { id = 679,     en = "Holy Strike",              fr = "Frappe sacrée" },                         -- Forever
-    consecration  = { id = 26573,   en = "Consecration",             fr = "Consécration" },
-    wrath         = { id = 24275,   en = "Hammer of Wrath",          fr = "Marteau de courroux" },
-    exorcism      = { id = 879,     en = "Exorcism",                 fr = "Exorcisme" },
-    holyWrath     = { id = 2812,    en = "Holy Wrath",               fr = "Colère divine" },
-    holyShock     = { id = 20473,   en = "Holy Shock",               fr = "Horion sacré" },
-    holyShield    = { id = 20925,   en = "Holy Shield",              fr = "Bouclier sacré" },
-    hotr          = {               en = "Hammer of the Righteous",  fr = "Marteau du vertueux" },                   -- Forever
-    swift         = { id = 1310994, en = "Swift Judgement",          fr = "Jugement rapide" },                       -- Forever
-    justice       = { id = 853,     en = "Hammer of Justice",        fr = "Marteau de la justice" },
-    repentance    = { id = 20066,   en = "Repentance",               fr = "Repentir" },
+    judgement     = { id = 20271,   en = "Judgement",                fr = "Jugement", range = "target" },
+    strike        = { id = 679,     en = "Holy Strike",              fr = "Frappe sacrée", range = "melee" },                         -- Forever
+    consecration  = { id = 26573,   en = "Consecration",             fr = "Consécration", range = "aoe" },
+    wrath         = { id = 24275,   en = "Hammer of Wrath",          fr = "Marteau de courroux", range = "target" },
+    exorcism      = { id = 879,     en = "Exorcism",                 fr = "Exorcisme", range = "target" },
+    holyWrath     = { id = 2812,    en = "Holy Wrath",               fr = "Colère divine", range = "aoe" },
+    holyShock     = { id = 20473,   en = "Holy Shock",               fr = "Horion sacré", range = "target" },
+    holyShield    = { id = 20925,   en = "Holy Shield",              fr = "Bouclier sacré", range = "self" },
+    hotr          = {               en = "Hammer of the Righteous",  fr = "Marteau du vertueux", range = "melee" },                   -- Forever
+    swift         = { id = 1310994, en = "Swift Judgement",          fr = "Jugement rapide", range = "self" },                       -- Forever
+    justice       = { id = 853,     en = "Hammer of Justice",        fr = "Marteau de la justice", range = "target" },
+    repentance    = { id = 20066,   en = "Repentance",               fr = "Repentir", range = "target" },
     -- Défense / defence
-    bulwark       = { id = 1311015, en = "Templar's Bulwark",        fr = "Rempart de templier" },                   -- Forever
-    bubble        = { id = 642,     en = "Divine Shield",            fr = "Bouclier divin" },
-    divProt       = { id = 498,     en = "Divine Protection",        fr = "Protection divine" },
-    loh           = { id = 633,     en = "Lay on Hands",             fr = "Imposition des mains" },
-    flash         = { id = 19750,   en = "Flash of Light",           fr = "Éclair lumineux" },
+    bulwark       = { id = 1311015, en = "Templar's Bulwark",        fr = "Rempart de templier", range = "self" },                   -- Forever
+    bubble        = { id = 642,     en = "Divine Shield",            fr = "Bouclier divin", range = "self" },
+    divProt       = { id = 498,     en = "Divine Protection",        fr = "Protection divine", range = "self" },
+    loh           = { id = 633,     en = "Lay on Hands",             fr = "Imposition des mains", range = "help" },
+    flash         = { id = 19750,   en = "Flash of Light",           fr = "Éclair lumineux", range = "help" },
     -- Soutien / support
-    rf            = { id = 25780,   en = "Righteous Fury",           fr = "Fureur vertueuse" },
-    might         = { id = 19740,   en = "Blessing of Might",        fr = "Bénédiction de puissance",  blessing = true },
-    bWisdom       = { id = 19742,   en = "Blessing of Wisdom",       fr = "Bénédiction de sagesse",    blessing = true },
-    kings         = { id = 20217,   en = "Blessing of Kings",        fr = "Bénédiction des rois",      blessing = true },
-    retAura       = { id = 7294,    en = "Retribution Aura",         fr = "Aura de vindicte",          aura = true },
-    devotion      = { id = 465,     en = "Devotion Aura",            fr = "Aura de dévotion",          aura = true },
+    rf            = { id = 25780,   en = "Righteous Fury",           fr = "Fureur vertueuse", range = "self" },
+    might         = { id = 19740,   en = "Blessing of Might",        fr = "Bénédiction de puissance",  blessing = true, range = "help" },
+    bWisdom       = { id = 19742,   en = "Blessing of Wisdom",       fr = "Bénédiction de sagesse",    blessing = true, range = "help" },
+    kings         = { id = 20217,   en = "Blessing of Kings",        fr = "Bénédiction des rois",      blessing = true, range = "help" },
+    retAura       = { id = 7294,    en = "Retribution Aura",         fr = "Aura de vindicte",          aura = true, range = "self" },
+    devotion      = { id = 465,     en = "Devotion Aura",            fr = "Aura de dévotion",          aura = true, range = "self" },
     -- Aura de sainteté : retirée du jeu dans WoW Forever (non cataloguée)
     -- Sanctity Aura: removed from WoW Forever (not listed)
-    concentration = { id = 19746,   en = "Concentration Aura",       fr = "Aura de concentration",     aura = true },
-    cleanse       = { id = 4987,    en = "Cleanse",                  fr = "Épuration" },
-    bop           = { id = 1022,    en = "Blessing of Protection",   fr = "Bénédiction de protection" },
-    freedom       = { id = 1044,    en = "Blessing of Freedom",      fr = "Bénédiction de liberté" },
-    favor         = { id = 20216,   en = "Divine Favor",             fr = "Faveur divine" },
+    concentration = { id = 19746,   en = "Concentration Aura",       fr = "Aura de concentration",     aura = true, range = "self" },
+    cleanse       = { id = 4987,    en = "Cleanse",                  fr = "Épuration", range = "help" },
+    bop           = { id = 1022,    en = "Blessing of Protection",   fr = "Bénédiction de protection", range = "help" },
+    freedom       = { id = 1044,    en = "Blessing of Freedom",      fr = "Bénédiction de liberté", range = "help" },
+    favor         = { id = 20216,   en = "Divine Favor",             fr = "Faveur divine", range = "self" },
 }
 
 -- Sorts d'aide : lancés sur la cible amicale si tu en as une, sinon sur toi
@@ -77,6 +77,27 @@ S.HELPFUL = { might = true, bWisdom = true, kings = true, bop = true, freedom = 
 -- Texte de macro d'un sort d'aide / macro text of a helpful spell
 function S.HelpMacro(key)
     return "/cast [@target,help,nodead][@player] " .. S.Name(key)
+end
+
+-- Toujours sur toi (barre Urgence : Imposition des mains, Éclair lumineux).
+-- Always on yourself (Emergency bar: Lay on Hands, Flash of Light).
+function S.SelfMacro(key)
+    return "/cast [@player] " .. S.Name(key)
+end
+
+-- Épuration : sur toi par défaut ; sur l'allié ciblé seulement avec Maj
+-- enfoncée (indication explicite). 0.4.7 la lançait sur l'allié ciblé.
+-- Cleanse: on yourself by default; on the targeted ally only with Shift held.
+function S.CleanseMacro(key)
+    return "/cast [mod:shift,@target,help,nodead][@player] " .. S.Name(key or "cleanse")
+end
+
+-- Macro d'un bouton selon la situation / button macro for a situation
+function S.MacroFor(key, sit)
+    if not key or not S.HELPFUL[key] then return nil end
+    if sit and sit.selfCast and sit.selfCast[key] then return S.SelfMacro(key) end
+    if key == "cleanse" then return S.CleanseMacro(key) end
+    return S.HelpMacro(key)
 end
 
 -- Effets observés (auras), sans bouton / observed auras, no button
@@ -459,6 +480,71 @@ end
 
 function S.Ready(key, now, slack)
     return S.Remaining(key, now) <= (slack or 0.25)
+end
+
+-- État de recharge avec sa provenance / cooldown state with provenance
+--   state : "ready" | "cooling" | "unknown"
+--   source : "read" (lue en clair), "learned" (durée apprise en jeu),
+--            "base" (GetSpellBaseCooldown), "default" (valeur documentée),
+--            "none" (aucune donnée)
+--   confirmed : vrai seulement pour une recharge lue en clair
+-- Une recharge estimée n'est jamais présentée comme sûre.
+-- An estimated cooldown is never presented as confirmed.
+function S.CdState(key, now)
+    now = now or GetTime()
+    local T = ns.Tracker
+    if not S.Known(key) then return { state = "unknown", source = "none", confirmed = false, remaining = math.huge } end
+    local start, duration, secret = S.RawCooldown(S.Name(key))
+    if not secret then
+        local rem = 0
+        if start and start > 0 and duration and duration > 1.6 then
+            if T then T.LearnCooldown(key, duration); T.cdStart[key] = start end
+            rem = math.max(0, start + duration - now)
+        elseif T and T.cdStart[key] and start == 0 then
+            T.cdStart[key] = nil
+        end
+        return { state = rem <= 0.25 and "ready" or "cooling", source = "read", confirmed = true, remaining = rem }
+    end
+    if T then T.hidden.cooldowns = true end
+    local src = "none"
+    if T then src = select(2, T.CdDuration(key)) end
+    -- Lancé pendant ce combat sans durée connue : on ne sait pas
+    -- Cast during this fight with no known duration: unknown
+    if src == "none" and T and T.casts[key] and (now - T.casts[key]) < 600 then
+        return { state = "unknown", source = "none", confirmed = false, remaining = 0 }
+    end
+    local rem = T and T.Remaining(key, now) or 0
+    return { state = rem <= 0.25 and "ready" or "cooling", source = (rem > 0 or (T and T.casts[key])) and src or "idle",
+        confirmed = false, remaining = rem }
+end
+
+-- Portée d'un sort pour la cible actuelle / range for the current target
+--   "ok" | "out" | "unknown" | "na" (sort sur toi ou sur un allié)
+-- Sorts de zone (Consécration, Colère divine) : un ennemi au contact est
+-- exigé ; vérifié avec un sort de mêlée connu (Frappe sacrée).
+-- AoE spells need an enemy in melee range, checked with a known melee spell.
+function S.RangeState(key)
+    local e = S.CATALOG[key]
+    local kind = e and e.range or "target"
+    if kind == "self" or kind == "help" then return "na" end
+    local probe = key
+    if kind == "aoe" then
+        probe = nil
+        for _, k in ipairs({ "strike", "hotr" }) do if S.Known(k) then probe = k; break end end
+        if not probe then
+            if CheckInteractDistance then
+                local ok, v = pcall(CheckInteractDistance, "target", 3)
+                v = ok and U.Plain(v) or nil
+                if v == true or v == 1 then return "ok" end
+                if v == false or v == 0 then return "out" end
+            end
+            return "unknown"
+        end
+    end
+    local r = S.RawInRange(S.Name(probe), "target")
+    if r == true then return "ok" end
+    if r == false then return "out" end
+    return "unknown"
 end
 
 function S.Usable(key)
