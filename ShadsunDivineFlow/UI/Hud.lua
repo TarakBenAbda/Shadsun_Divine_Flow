@@ -132,8 +132,9 @@ function H.Update(st, now, watch)
             if b.spellKey == now[1] and b:IsShown() then lbl = b.keyText:GetText() or "" end
         end
         f.key:SetText(lbl)
-        f.now:SetText(U.Color(U.colors.on, S.Name(now[1])))
-        f.why:SetText(TR(now[3]))
+        local hex = (now.confidence == "conditional") and "ffff9933" or U.colors.on
+        f.now:SetText(U.Color(hex, S.Name(now[1])))
+        f.why:SetText(ns.Bar.WhyText and ns.Bar.WhyText(now) or TR(now[3]))
     else
         f.icon:Hide()
         f.key:SetText("")

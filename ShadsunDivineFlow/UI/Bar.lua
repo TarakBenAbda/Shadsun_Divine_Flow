@@ -141,9 +141,30 @@ local function showTip(self)
         end
         if self.missing then GameTooltip:AddLine(TR("Absent : à lancer"), 1, 0.4, 0.4, true) end
     end
+    -- Sort conseillé : objectif, ce qui reste à vérifier, sorts écartés
+    -- Suggested spell: goal, what to check, skipped spells
+    local now = B.last and B.last.now
+    if not self.isUtil and now and now.key == key then
+        if now.goal then GameTooltip:AddLine(TR("Objectif : %s", TR(now.goal)), 0.4, 1, 0.4, true) end
+        if now.unknowns and #now.unknowns > 0 then
+            local parts = {}
+            for _, u in ipairs(now.unknowns) do parts[#parts + 1] = TR(u) end
+            GameTooltip:AddLine(TR("à vérifier : %s", table.concat(parts, ", ")), 1, 0.6, 0.15, true)
+        end
+        if now.rejected and #now.rejected > 0 then
+            local parts = {}
+            for _, x in ipairs(now.rejected) do parts[#parts + 1] = S.Name(x.key) .. " (" .. TR(x.why) .. ")" end
+            GameTooltip:AddLine(TR("Écartés : %s", table.concat(parts, ", ")), 0.75, 0.75, 0.75, true)
+        end
+    end
     local k = keyFor(self)
     GameTooltip:AddLine(TR("Touche : %s", k and ((GetBindingText and GetBindingText(k, "KEY_")) or k) or TR("aucune")), 0.8, 0.8, 0.8)
-    if S.HELPFUL[key] then
+    local sitT = SIT.Get(B.page)
+    if S.HELPFUL[key] and not self.isUtil and sitT and sitT.selfCast and sitT.selfCast[key] then
+        GameTooltip:AddLine(TR("Clic : toujours sur toi"), 0.6, 0.6, 0.6)
+    elseif key == "cleanse" then
+        GameTooltip:AddLine(TR("Clic : sur toi ; Maj + clic : sur ta cible amicale"), 0.6, 0.6, 0.6)
+    elseif S.HELPFUL[key] then
         GameTooltip:AddLine(TR("Clic : sur ta cible amicale, sinon sur toi"), 0.6, 0.6, 0.6)
     else
         GameTooltip:AddLine(TR("Clic : lance le sort"), 0.6, 0.6, 0.6)
@@ -806,13 +827,14 @@ function B.Apply()
     local spec = E.Spec()
     B.spec = spec
     for page, s in ipairs(SIT.LIST) do
-        local list = {}
-        for _, k in ipairs(s.slots) do if S.Known(k) then list[#list + 1] = k end end
+        -- Même liste que le moteur (E.SlotsOf) : ce qui est conseillé est sur la barre
+        -- Same list as the engine: what is suggested is on the bar
+        local list = E.SlotsOf(s)
         B.pages[page] = list
         for i = 1, NS do
             local k = list[i]
             bar:SetAttribute("p" .. page .. "s" .. i, k and S.Name(k) or nil)
-            bar:SetAttribute("m" .. page .. "s" .. i, (k and S.HELPFUL[k]) and S.HelpMacro(k) or nil)
+            bar:SetAttribute("m" .. page .. "s" .. i, k and S.MacroFor(k, s) or nil)
         end
     end
     bar:SetAttribute("first", SIT.first[spec])
@@ -827,7 +849,7 @@ function B.Apply()
         if k and ns.db.utility then
             if S.HELPFUL[k] then
                 b:SetAttribute("type", "macro")
-                b:SetAttribute("macrotext", S.HelpMacro(k))
+                b:SetAttribute("macrotext", S.MacroFor(k))
             else
                 b:SetAttribute("type", "spell")
                 b:SetAttribute("macrotext", nil)
@@ -1053,6 +1075,18 @@ B.UpdateTimers = updateTimers
 
 -- Texte d'une alerte, avec icônes de sorts et touche du bouton surveillé
 -- Alert text, with spell icons and the watched button's key
+-- Raison affichée, avec ce qui reste à vérifier / reason with what to check
+function B.WhyText(now)
+    local txt = TR(now[3])
+    if now.step then txt = TR(now.step) .. " " .. tostring(now.stepPos or "") .. " · " .. txt end
+    if now.unknowns and #now.unknowns > 0 then
+        local parts = {}
+        for _, u in ipairs(now.unknowns) do parts[#parts + 1] = TR(u) end
+        txt = txt .. " · " .. TR("à vérifier : %s", table.concat(parts, ", "))
+    end
+    return txt
+end
+
 function B.AlertText(a)
     if not a.icons then return TR(a[1]) end
     local parts = {}
@@ -1107,13 +1141,20 @@ local function tint(b, key, hostile)
 end
 
 -- Couleurs des barres du jeu / game-bar colours
+-- Couleur d'une recommandation : vert = vérifiée, orange = à vérifier
+-- Recommendation colour: green = verified, orange = to check
+function B.NowColor(now)
+    if now and now.confidence == "conditional" then return ORANGE end
+    return GREEN
+end
+
 local function paintGameBars(now, nxt, watch, need, pulse)
     if not ns.GameBars then return end
     local colors = {}
     for k in pairs(need or {}) do colors[k] = { RED[1], RED[2], RED[3], pulse } end
     if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
     if nxt and ns.db.showNext then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
-    if now then colors[now[1]] = { GREEN[1], GREEN[2], GREEN[3], pulse } end
+    if now then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse } end
     local okG, errG = pcall(ns.GameBars.Paint, colors)
     if not okG then ns.Diag.Error("barres du jeu", errG) end
 end
@@ -1134,6 +1175,11 @@ function B.Update()
     local sit = SIT.Get(B.page)
     local now, nxt, alerts = E.Evaluate(sit, st)
     B.last = { now = now, next = nxt, alerts = alerts, st = st }
+    -- Enregistreur de combat : changements seulement / combat recorder: changes only
+    if ns.Recorder and ns.Recorder.On() then
+        local okR, errR = pcall(ns.Recorder.Observe, sit, st, now, nxt, alerts)
+        if not okR then ns.Diag.Error("enregistreur", errR) end
+    end
     local pulse = 0.55 + 0.45 * math.abs(math.sin(st.now * 4))
     -- Mode « barres du jeu » : touches relues (le sort d'un bouton change avec
     -- la situation) / game-bar mode: keys refreshed every tick
@@ -1166,10 +1212,11 @@ function B.Update()
             local okE, errE = pcall(updateEcho, b, k, st)
             if not okE then ns.Diag.Error("échos", errE) end
             if now and now[1] == k then
-                b.glow:SetVertexColor(GREEN[1], GREEN[2], GREEN[3])
+                local c = B.NowColor(now)
+                b.glow:SetVertexColor(c[1], c[2], c[3])
                 b.glow:SetAlpha(pulse)
                 b.glow:Show()
-                setBorder(b, GREEN)
+                setBorder(b, c)
             elseif nxt and nxt[1] == k and ns.db.showNext then
                 b.glow:Hide()
                 setBorder(b, BLUE)
@@ -1197,11 +1244,14 @@ function B.Update()
         bar.nowKey:Hide()
     end
     -- Textes / text
-    bar.whyText:SetText(now and U.Color("ffc8c8c8", TR(now[3])) or "")
+    bar.whyText:SetText(now and U.Color("ffc8c8c8", B.WhyText(now)) or "")
     if now then
-        bar.nowText:SetText(TR("Maintenant : %s", U.Color(U.colors.on, S.Name(now[1]))))
+        local hex = (now.confidence == "conditional") and "ffff9933" or U.colors.on
+        bar.nowText:SetText(TR("Maintenant : %s", U.Color(hex, S.Name(now[1]))))
     elseif sit and sit.idle and st.t then
-        bar.nowText:SetText(U.Color(U.colors.dim, TR(sit.idle)))
+        local idle = sit.idle
+        if type(idle) == "function" then local okI, v = pcall(idle, st); idle = okI and v or nil end
+        bar.nowText:SetText(U.Color(U.colors.dim, TR(idle or "")))
     elseif not st.t.hostile then
         bar.nowText:SetText(U.Color(U.colors.dim, TR("Pas de cible ennemie")))
     else

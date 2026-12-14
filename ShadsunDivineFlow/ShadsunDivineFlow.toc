@@ -27,9 +27,11 @@ Core\Database.lua
 Core\Diagnostics.lua
 Core\Spells.lua
 Core\Tracker.lua
+Core\Sequence.lua
 Core\Situations.lua
 Core\Guide.lua
 Core\Engine.lua
+Core\Recorder.lua
 
 # Interface / UI
 UI\Widgets.lua
