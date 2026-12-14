@@ -993,6 +993,14 @@ function B.EditAlert(on)
     end
 end
 
+-- Une alerte déjà montrée il y a moins de 6 s laisse la place à la suivante :
+-- une alerte qui se répète ne bloque jamais les autres (0.5.0-rc.2).
+-- An alert shown less than 6 s ago yields to the next one.
+function B.CanShowBig(key)
+    local t = B.lastBig and B.lastBig[key]
+    return not t or (GetTime() - t) >= 6
+end
+
 function B.ShowBig(msg, key)
     if B.alert and B.alert.editing then return end
     if not ns.db.bigAlerts then return end
@@ -1166,7 +1174,10 @@ function B.Update()
     -- barres du jeu (si l'option est active) / hidden bar: guidance still
     -- runs for the game-bar colours
     local visible = bar:IsShown()
-    if not visible and not ns.db.gameBars and not ns.db.hud then
+    -- L'enregistreur actif continue d'observer les décisions, barre masquée
+    -- An active recorder keeps observing decisions with the bar hidden
+    local recording = ns.Recorder and ns.Recorder.On()
+    if not visible and not ns.db.gameBars and not ns.db.hud and not recording then
         if ns.GameBars then pcall(ns.GameBars.Paint, nil) end
         if ns.Hud then pcall(ns.Hud.Update, nil) end
         return
@@ -1189,7 +1200,7 @@ function B.Update()
         for _, a in ipairs(alerts) do if a.watch then watchH = a; break end end
         paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse)
         for _, a in ipairs(alerts) do
-            if a.big then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
+            if a.big and B.CanShowBig(a.key or a[1]) then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
         end
         if ns.Hud then
             local okH, errH = pcall(ns.Hud.Update, st, now, watchH)
@@ -1295,7 +1306,7 @@ function B.Update()
     -- Une seule alerte au centre à la fois : la plus importante (la 1re)
     -- Only one centre alert at a time: the most important (first)
     for _, a in ipairs(alerts) do
-        if a.big then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
+        if a.big and B.CanShowBig(a.key or a[1]) then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
     end
     -- Utilitaire / utility
     local need = E.UtilityNeeds(B.spec, st)
@@ -1339,7 +1350,7 @@ ns.OnLogin(function()
     end
     B.Build()
     B.Apply()
-    for _, ev in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+    for _, ev in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" }) do
         ns.RegisterEvent(ev, later)
     end
     ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()

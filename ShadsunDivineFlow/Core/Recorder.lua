@@ -85,6 +85,7 @@ function R.Start()
     local r = store()
     if not r then return end
     wipe(R.last)
+    R.alerts = {}
     r.on, r.t0 = true, GetTime()
     r.started = date and date("%Y-%m-%d %H:%M") or "?"
     for _, l in ipairs(header()) do R.Log("début", "%s", l) end
@@ -131,11 +132,23 @@ end
 -- Called by the bar on every evaluation: logs changes only.
 function R.Observe(sit, st, now, nxt, alerts)
     if not R.On() then return end
-    local S = ns.Spells
-    R.Change("flow", sit and sit.id, "Situation : %s", tostring(sit and sit.id))
+    -- Seules des valeurs lisibles (passées par U.Plain dans le moteur) sont
+    -- écrites ; une valeur cachée devient « inconnue ».
+    -- Only readable values are written; hidden ones become "unknown".
+    local E = ns.Engine
+    R.Change("flow", tostring(sit and sit.id) .. ":" .. tostring(E and E.lastSpec), "Spécialisation %s (%s), situation %s",
+        tostring(E and E.lastSpec), tostring(E and E.specSource), tostring(sit and sit.id))
+    local function bucket(v) return v and (math.floor(v / 5 + 0.5) * 5) or nil end
+    local hp, mana = bucket(st.hp), bucket(st.mana)
+    if hp then R.Change("hp", hp, "Vie %d %%", hp) else R.Change("hp", "?", "Vie inconnue") end
+    if mana then R.Change("mana", mana, "Mana %d %%", mana) else R.Change("mana", "?", "Mana inconnu") end
     local t = st.t or {}
-    R.Change("target", tostring(t.exists) .. tostring(t.hostile) .. tostring(t.long), "Cible : %s",
-        t.exists and ((t.hostile and "ennemie" or "non hostile") .. (t.long and ", longue" or "")) or "aucune")
+    local guid = UnitGUID and U.Plain(select(2, pcall(UnitGUID, "target"))) or nil
+    R.Change("target", tostring(type(guid) == "string" and guid or t.exists) .. tostring(t.hostile),
+        "Cible : %s", t.exists and ((t.hostile and "ennemie" or "non hostile") .. (t.long and ", longue" or "") .. (t.boss and ", boss" or "")) or "aucune")
+    local th = t.threat or {}
+    R.Change("threat", tostring(th.status) .. tostring(th.tanking) .. tostring(th.otherTank),
+        "Menace : statut %s, tank de la cible %s, autre tank %s", tostring(th.status or "inconnu"), tostring(th.tanking), tostring(th.otherTank))
     R.Change("seal", tostring(st.seal) .. ":" .. tostring(st.sealSrc), "Sceau : %s (%s)", tostring(st.seal), tostring(st.sealSrc))
     R.Change("info", tostring(st.hpKnown) .. tostring(st.manaKnown) .. tostring(st.hidden and st.hidden.auras) .. tostring(st.hidden and st.hidden.cooldowns),
         "Infos : vie %s, mana %s, auras %s, recharges %s",
@@ -146,33 +159,34 @@ function R.Observe(sit, st, now, nxt, alerts)
     if now then
         local rej = {}
         for _, x in ipairs(now.rejected or {}) do rej[#rej + 1] = x.key .. "=" .. x.why end
-        R.Change("reco", now.key .. now.confidence .. (now.step or ""),
+        local unk = table.concat(now.unknowns or {}, ", ")
+        R.Change("reco", now.key .. now.confidence .. tostring(now.step) .. tostring(now.reason) .. unk,
             "Maintenant : %s [%s] %s%s%s", now.key, now.confidence, tostring(now.reason),
-            (#(now.unknowns or {}) > 0) and (" · à vérifier : " .. table.concat(now.unknowns, ", ")) or "",
+            (unk ~= "") and (" · à vérifier : " .. unk) or "",
             (#rej > 0) and (" · écartés : " .. table.concat(rej, ", ")) or "")
     else
+        local rej = {}
+        for _, x in ipairs(E and E.lastRejected or {}) do rej[#rej + 1] = x.key .. "=" .. x.why end
         R.Change("reco", "none", "Maintenant : rien")
+        R.Change("rejects", table.concat(rej, ","), "Rejets : %s", (#rej > 0) and table.concat(rej, ", ") or "aucun")
     end
-    R.Change("next", nxt and nxt.key or "none", "Ensuite : %s", nxt and (nxt.key .. " (" .. tostring(nxt.reason) .. ")") or "rien")
+    R.Change("next", nxt and (nxt.key .. tostring(nxt.reason)) or "none", "Ensuite : %s", nxt and (nxt.key .. " (" .. tostring(nxt.reason) .. ")") or "rien")
+    -- Alertes : apparition et disparition / alerts: appear and disappear
+    R.alerts = R.alerts or {}
+    local seen = {}
     for _, a in ipairs(alerts or {}) do
-        R.Change("alert:" .. tostring(a.key or a[1]), "on", "Alerte : %s", tostring(a[1]))
+        local k = tostring(a.key or a[1])
+        seen[k] = true
+        if not R.alerts[k] then R.alerts[k] = tostring(a[1]); R.Log("alert", "Alerte : %s", tostring(a[1])) end
     end
-    if S and st.cds then
+    for k, txt in pairs(R.alerts) do
+        if not seen[k] then R.alerts[k] = nil; R.Log("alert", "Alerte disparue : %s", txt) end
+    end
+    if st.cds then
         for k, c in pairs(st.cds) do
-            R.Change("cd:" .. k, c.state .. c.source, "Recharge %s : %s (%s%s)", k, c.state, c.source, c.confirmed and ", confirmée" or ", estimée")
+            R.Change("cd:" .. k, c.state .. c.source, "Recharge %s : %s (%s%s)", k, c.state, c.source, c.confirmed and ", confirmée" or ", non confirmée")
         end
     end
     local seq = ns.Sequence and ns.Sequence.Describe() or "aucun"
     R.Change("seq", seq, "Enchaînement : %s", seq)
 end
-
--- Enregistrement en cours avant un rechargement : il continue
--- Recording running before a reload: it goes on
-ns.OnLogin(function()
-    local r = store()
-    if r and r.on then
-        r.t0 = GetTime()
-        R.Log("début", "Reprise après chargement (temps remis à zéro)")
-        for _, l in ipairs(header()) do R.Log("début", "%s", l) end
-    end
-end)
