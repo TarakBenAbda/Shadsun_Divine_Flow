@@ -1,4 +1,4 @@
-# Spécification des huit situations (0.5.0)
+# Spécification des huit situations (0.5.0-rc.2)
 
 Auteur : Tarak Ben Abda – décembre 2026
 Source de vérité : `Core/Situations.lua` (règles) et `Core/Guide.lua` (guide). Mécaniques et statut de chaque valeur : `WOW_FOREVER_MECHANICS.md`.
@@ -66,3 +66,13 @@ Message d'attente : vie inconnue → « Vie inconnue : surveille ta barre de vie
 | Protection sans Bouclier sacré / Rempart / Jugement rapide | Règles absentes de la barre (sort non appris) : la suivante prend le relais. |
 | Talents changés | Recharges apprises effacées (signature). |
 | Spécialisation | Talents lisibles, sinon sorts de talent connus (Bouclier sacré, Rempart, Jugement rapide / Autorité, Repentir). |
+
+## Changements rc.2
+
+- `protJudge` : sous Sceau de fureur, faux quand un autre tank (rôle lisible) a la cible, dans les trois situations de tank.
+- Tank pack : nouvelle règle en tête après le sceau, « Tu encaisses : Bouclier sacré d'abord » (menace 3, tank de la cible, ou la cible te frappe en combat, et Bouclier sacré non lu actif). Colère divine seulement en combat.
+- Consécration (Vindicte et Protection) : en combat, une cible hors de portée de mêlée ne l'écarte plus ; elle passe en orange.
+- Urgence : Bouclier divin en groupe → orange (« en groupe : la cible peut quitter ton personnage (non vérifié) »).
+- Vindicte : échange de sceaux, alertes d'échos et attente de libération exigent le talent Courroux descellé. Messages de fin de libération : « Consommation des échos confirmée », « Échos disparus (consommation probable) », « Échos expirés ».
+- Enchaînements : `retOpener` → Élite / boss ; `protOpener` → Tank mono-cible ; `hojJudge`, `repJudge` → Contrôle ; `swiftTaunt` → Reprendre l'aggro.
+- Priorités des alertes : vie basse et « Aucun défensif » (1), aggro (2), sceau, Fureur vertueuse, Épuration (3), échos (4).

@@ -1,10 +1,46 @@
-# Rapport de tests 0.5.0-rc.1
+# Rapport de tests 0.5.0 (rc.1 puis rc.2)
 
 Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
 
-## 1. Résultats
+## 0. Version candidate rc.2 (14 décembre 2026, après le deuxième audit)
+
+| Suite | Résultat rc.2 |
+|---|---|
+| `lua5.1 run_tests.lua` | 285 réussis, 0 échec |
+| `lua5.1 run_tests_modern.lua` | 285 réussis, 0 échec |
+| Globales, traductions (491 textes), mise en page, syntaxe | sans erreur |
+| Scénarios (`tests/TEST_RESULTS.md`) | 77 PASS, 0 FAIL, 1 SKIPPED |
+
+### Tests rc.2 écrits avant les correctifs
+
+Les 36 nouveaux scénarios (B01a à B08b, C1 à C6) ont été lancés sur le code rc.1 avant toute correction : **30 échouaient**, ce qui montre qu'ils détectent les défauts signalés. Les 6 qui passaient déjà :
+
+| Scénario | Pourquoi il passait sur rc.1 |
+|---|---|
+| B04c | rc.1 appelait toute disparition « consommation confirmée » : le résultat était juste pour une mauvaise raison ; ce test n'est pas une preuve à lui seul (B04a et B04b le sont). |
+| B04d, B04e | Le comportement était déjà correct (attente maintenue) : gardés comme tests de non-régression. |
+| B06f | Le sceau et la Fureur vertueuse lus avaient déjà priorité : non-régression. |
+| C5 | Dans la barre Urgence, l'alerte « Aucun défensif » était déjà placée avant l'Épuration ; C5b (Tank mono-cible) échouait et prouve le défaut. |
+| C6 | La confiance était déjà partagée par la barre, le centre et les barres du jeu : vérification demandée, gardée. |
+
+### Tests existants dont l'état initial a été précisé (pas l'attendu)
+
+| Test | Changement | Raison |
+|---|---|---|
+| « 3 échos (Courroux descellé) » (suite principale), V03 | Talent Courroux descellé déclaré appris (`IsPlayerSpell`) | BUG-03 : le talent est désormais exigé ; l'attendu (Piété conseillée) est inchangé. |
+| P07 | Lecture des débuffs refusée en combat, comme en jeu | BUG-06 : une liste de débuffs vide et lisible prouve maintenant l'absence de Longanimité. |
+| B06a à B06e | 1 s écoulée avant la lecture | Délai du serveur (0,5 s) pendant lequel le suivi reste valable. |
+
+### Tests dont l'attendu a changé (comportement demandé par l'audit)
+
+| Test | Avant | Après |
+|---|---|---|
+| V05 | « consumed » (confirmée) | « consumedAssumed » : la fin de l'aura n'étant pas lue, la consommation n'est que supposée (BUG-04). Le test « Écho retiré (événement) » de la suite principale reste « confirmée » : la fin de l'aura y a été lue hors combat et le retrait est arrivé avant elle. |
+| « Débuff retirable… message en tête » | inchangé | toujours vrai : l'Épuration a la même priorité que le sceau, mais passe après les urgences (vie basse, aggro) |
+
+## 1. Résultats (rc.1)
 
 | Suite | Commande | Résultat |
 |---|---|---|

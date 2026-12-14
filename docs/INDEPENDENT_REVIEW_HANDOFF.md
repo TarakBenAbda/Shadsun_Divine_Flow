@@ -1,4 +1,4 @@
-# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.1
+# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.2
 
 Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
@@ -6,13 +6,14 @@ Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
 | Élément | Valeur |
 |---|---|
-| Version | 0.5.0-rc.1 (version candidate, non publiée) |
+| Version | 0.5.0-rc.2 (version candidate, non publiée ; rc.1 = commit `70be985`) |
 | Dépôt | https://github.com/TarakBenAbda/Shadsun_Divine_Flow |
 | Branche | `feature/0.5.0-combat-engine-reliability` (main non modifiée) |
 | Base | 0.4.7, `d4ad27b64078adc89d51f9432b3a1ae3f1a21aa7` |
-| Dernier commit de code testé | `33fa693` (les commits suivants ne touchent que `docs/`) |
+| Dernier commit de code testé | rc.2 : `afac6fe` (rc.1 : `33fa693`) ; les commits suivants ne touchent que `docs/` |
 | Commit final | dernier commit de la branche |
-| Différence avec 0.4.7 (code et tests) | 26 fichiers, +2311 / −374 lignes (`git diff --stat d4ad27b 33fa693 -- ShadsunDivineFlow tests`) |
+| Différence avec 0.4.7 (code et tests) | rc.1 : 26 fichiers, +2311 / −374 lignes (`git diff --stat d4ad27b 33fa693 -- ShadsunDivineFlow tests`) |
+| Différence rc.1 → rc.2 | 17 fichiers, +869 / −150 lignes (`git diff --stat 33fa693 afac6fe -- ShadsunDivineFlow tests`) |
 
 ## 2. Architecture
 
@@ -96,8 +97,37 @@ Voir `ARCHITECTURE_0.5.0.md`. En bref : moteur d'état (`Tracker`, provenance), 
 4. Vérifier `B.Apply` : macros d'aide selon `S.MacroFor`, rien de modifié en combat.
 5. Relancer les suites (section 10) et relire `tests/TEST_RESULTS.md`.
 6. Suivre `IN_GAME_VALIDATION.md` avant toute fusion dans `main`.
+7. rc.2 : vérifier qu'aucun appel à `E.Check` ne contourne les conditions (`ignoreCond` n'existe plus) ; relire `Sequence.DEFS` (`flows`, `valid`, `abort`) ; relire `gone()` dans `Tracker.lua` (causes de retrait des échos).
 
-## 10. Reproduction
+## 10. Corrections rc.2 (deuxième audit indépendant)
+
+Chaque point a été vérifié dans le code rc.1 avant correction ; les tests ont été écrits d'abord et 30 sur 36 échouaient sur rc.1 (détail dans `TEST_REPORT_0.5.0.md`, section 0). Les numéros d'étapes de validation renvoient à `IN_GAME_VALIDATION.md`.
+
+| ID | Priorité | Constat vérifié | Cause | Fichiers | Correctif | Tests (échec sur rc.1 → PASS) | Risque restant | Validation en jeu |
+|---|---|---|---|---|---|---|---|---|
+| BUG-01 | P0 | Confirmé : `pick()` appelait `E.Check(rule, st, onBar, true)` ; une étape d'enchaînement passait sans la condition de sa règle, hors de sa situation, après un changement de sceau ou de menace | Paramètre `ignoreCond` | Sequence, Engine | Enchaînements liés à leurs situations (`flows`), validité par étape (`valid`), conditions d'interruption (`abort` : cible perdue, sceau changé, menace reprise, autre tank), remise à zéro au changement de situation ; l'étape n'est prioritaire que si la règle de la situation passe entièrement | B01a à B01e | Une étape valide mais dont la règle échoue n'est plus mise en avant (rotation normale) | Étapes 4, 8, 12 |
+| BUG-02 | P0 | Confirmé : la règle générique « Jugement : menace » restait disponible sous Fureur quand un autre tank avait la cible | `protJudge` ne regardait pas la menace | Situations | `protJudge` refuse le Jugement sous Fureur quand un autre tank (rôle lisible) a la cible ; vaut pour Tank mono-cible, Tank pack, Reprendre l'aggro ; l'anticipation « Ensuite » suit la même règle | B02-5, B02-6, B02-7 (sort maintenant et ensuite), B01b | Rôle TANK illisible hors groupe organisé : la protection ne joue pas | Groupe (hors protocole solo) |
+| BUG-03 | P1 | Confirmé : `SWAP` et l'alerte « 3 échos » acceptaient `echoKnown and echo >= 3` sans `st.unsealed` | Raccourci | Situations | Talent exigé dans la règle, les alertes et le retour en Autorité | B03 | Un écho lu en clair avec identifiant apprend l'identifiant (preuve du talent) ; effacé si la configuration change | Étape 6 |
+| BUG-04 | P1 | Confirmé : tout retrait de l'instance de l'écho valait « consommation confirmée » | Pas de distinction de cause | Tracker, Situations, Engine | Causes : `consumed` (retrait avant la fin lue de l'aura, pendant une libération), `consumedAssumed` (fin non lue), `expired` (fin lue atteinte ou 15 s sans mise à jour), `disappeared`, inconnu ; messages sans affirmation de coup réussi | B04a à B04e, V05 | Fin de l'aura rarement lisible en combat : surtout « probable » | Étape 6 |
+| BUG-05 | P0 | Confirmé : `RawCooldown` renvoyait `0, 0, false` en cas d'échec (disponible et confirmé) ; `PlainUsable` supposait utilisable sans le signaler | Valeur par défaut rassurante | Spells, Engine | États `plain` / `secret` / `error` ; recharge illisible jamais confirmée (« recharge non lisible » sauf si le suivi couvre toute la recharge depuis le chargement) ; utilisabilité cachée → « utilisabilité inconnue » | B05a à B05e | Plus d'orange si le client cache l'utilisabilité en combat | Étapes 3, 17 |
+| BUG-06 | P1 | Confirmé : débuffs lus et supposés combinés par « ou » même avec des auras lisibles | Fusion sans priorité | Engine | Lecture fiable prioritaire après un délai serveur de 0,5 s ; suivi effacé et contradiction notée dans l'enregistreur (Croisé, Sagesse, Marteau de la justice, Repentir, Longanimité, défensifs ; sceaux et Fureur vertueuse déjà lus en priorité) | B06a à B06f | Délai de 0,5 s supposé | Étapes 4, 8, 13 |
+| BUG-07 | P1 | Confirmé : la portée d'une seule cible écartait la Consécration ; pas de priorité défensive en pack ; Bouclier divin sans réserve en groupe | Règles trop simples | Engine, Situations | Cible loin en combat → Consécration en orange (« seulement si d'autres ennemis t'entourent ») ; Tank pack : Bouclier sacré d'abord quand tu encaisses (menace lisible ou la cible te frappe) ; Colère divine seulement en combat ; Bouclier divin en groupe → orange (effet sur la menace non vérifié) | B07a, B07b, B07c | « Tu encaisses » repose sur la menace ou la cible de la cible, parfois illisibles | Étapes 11, 13 |
+| BUG-08 | P2 | Confirmé : pas de vie, mana, menace, disparition d'alerte, rejets sans conseil ; rien quand la barre était masquée sans autre affichage | Portée limitée | Recorder, Bar | Vie et mana par paliers de 5 %, cible (GUID lisible), menace, raison et éléments à vérifier dans la ligne « Maintenant », apparition et disparition des alertes, « Rejets » sans conseil, spécialisation et situation ; évaluation maintenue barre masquée quand l'enregistreur tourne ; valeurs cachées écrites « inconnue » | B08a, B08b | Taille des réglages (1500 lignes) | Étape 16 |
+| V1 | — | Confirmé : une ancienne tentative pouvait être associée à un autre lancement à identifiant caché | Pas d'identifiant de lancement | Tracker | GUID de `UNIT_SPELLCAST_SENT` / `SUCCEEDED` comparés quand lisibles ; tentative gardée si GUID différent ; suivi marqué incomplet 60 s | C1 | GUID secret : fenêtre de 1,5 s seulement | Étape 14 |
+| V2 | — | Confirmé : chaque changement de spécialisation effaçait les recharges apprises | Signature unique | Tracker, Bar | Données gardées par configuration (4 au plus), rétablies au retour ; `ACTIVE_TALENT_GROUP_CHANGED` écouté | C2, P10 | Événement non vérifié sur Forever (les autres déclencheurs restent) | Étape 9 |
+| V3 | — | Vérifié : migration 0.4.7 garde les recharges apprises | — | — | — | M10 | — | Étape 1 |
+| V4 | — | Confirmé : une fin de sceau estimée et dépassée repartait à +30 s au relevé suivant | `T.Seal` oubliait l'estimation | Tracker | Estimation dépassée gardée tant qu'aucun nouveau lancement | C4, V07 | — | Étape 5 |
+| V5 | — | Confirmé hors Urgence : la première grande alerte (Épuration) passait toujours avant « Vie basse » | Ordre d'insertion | Engine, Situations, Bar | Priorités (urgence 1, aggro 2, sceau / Fureur / Épuration 3, échos 4) et rotation : une alerte montrée il y a moins de 6 s laisse la place | C5, C5b | — | Étape 15 |
+| V6 | — | Vérifié : même confiance sur la barre, le centre et les barres du jeu | — | — | — | C6 | — | Étape 15 |
+
+### Limites rc.2
+
+- La consommation des échos n'est « confirmée » que si la fin de l'aura a été lue ; sinon « probable ». Aucun message n'affirme qu'un coup a touché.
+- Rafraîchissement des Jugements par la Frappe sacrée : **non confirmé** sur Forever (aucune source) ; non implémenté.
+- L'autre tank n'est reconnu que par son rôle lisible (`UnitGroupRolesAssigned`).
+- Toutes ces corrections sont testées sur le client simulé uniquement.
+
+## 11. Reproduction
 
 ```
 git clone https://github.com/TarakBenAbda/Shadsun_Divine_Flow
@@ -109,4 +139,4 @@ sh check_globals.sh && python3 check_traductions.py
 SDF_LAYOUT=1 lua5.1 run_tests.lua > /dev/null && python3 render_layout.py
 ```
 
-Paquet installable : `ShadsunDivineFlow-0.5.0-rc.1.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).
+Paquet installable : `ShadsunDivineFlow-0.5.0-rc.2.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).

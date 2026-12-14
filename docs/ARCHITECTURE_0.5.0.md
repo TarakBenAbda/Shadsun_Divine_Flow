@@ -89,3 +89,13 @@ Couleurs : vert = `verified`, orange = `conditional` ou ligne à surveiller, ble
 ## 7. Réglages (schéma 2)
 
 Migration 1 → 2 sans effacement : positions, tailles, touches, préférences, page par spécialisation, seuils, langue et données apprises sont gardés ; `learned.sig` est adoptée au premier relevé du grimoire. Nouveau : `record` (enregistreur).
+
+## 8. Compléments rc.2
+
+- **Enchaînements** : chaque définition a `flows` (situations), `valid` (validité par étape, en plus de la règle), `abort` (interruption). `SEQ.Expected(st, sitId)` applique délai, interruption et situation ; `E.Check` complet (sans `ignoreCond`, supprimé) pour l'étape.
+- **Lectures** : `S.RawCooldown` et `S.RawUsable` renvoient un état `plain` / `secret` / `error`. `S.CdState` : `idle` (jamais lancé, suivi couvrant toute la recharge) ou `unreadable` (sinon).
+- **Réconciliation** : lecture fiable > suivi, après `E.GRACE` = 0,5 s.
+- **Échos** : `T.echoGone.cause` ∈ `consumed`, `consumedAssumed`, `expired`, `disappeared` ; `T.echo.exp` = fin lue de l'aura quand elle l'est.
+- **Lancements** : tentative associée par GUID quand il est lisible ; `T.TrackingGap()` signale un lancement non identifié (60 s).
+- **Données apprises** : une entrée par configuration (`learned.sets`, 4 au plus).
+- **Alertes** : champ `prio` (1 urgence, 2 aggro, 3 sceau / Fureur / Épuration, 4 échos, 6 par défaut), tri stable, rotation au centre (`B.CanShowBig`).

@@ -1,4 +1,10 @@
-# Changements de la 0.5.0-rc.1 (détail technique)
+# Changements de la 0.5.0 (détail technique)
+
+## rc.2 (deuxième audit)
+
+BUG-01 à BUG-08 et vérifications V1 à V6 : voir `INDEPENDENT_REVIEW_HANDOFF.md`, section 11. Fichiers modifiés : `Core/Sequence.lua`, `Core/Engine.lua`, `Core/Situations.lua`, `Core/Tracker.lua`, `Core/Spells.lua`, `Core/Recorder.lua`, `Core/Diagnostics.lua`, `UI/Bar.lua`, `Locale/enUS.lua`, tests.
+
+## rc.1
 
 Auteur : Tarak Ben Abda – décembre 2026
 Résumé pour les joueurs : `ShadsunDivineFlow/CHANGELOG.md` (FR) et `CHANGELOG-EN.md` (EN).
