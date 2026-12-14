@@ -260,6 +260,15 @@ function T.OnCast(key, now, uncertain)
     T.history[#T.history + 1] = string.format("%.1f %s", now, key)
     if #T.history > 8 then table.remove(T.history, 1) end
     if T.CdDuration(key) > 1.6 then T.cdStart[key] = now end
+    -- 0.5.0-rc.4 : identité incertaine → seule la recharge est estimée (et
+    -- marquée « lancement non confirmé ») ; aucun effet n'est supposé : pas de
+    -- sceau, de debuff, de défensif, de Longanimité, d'enchaînement.
+    -- Uncertain identity: only the cooldown is estimated; no effect assumed.
+    if uncertain then
+        if ns.Recorder then ns.Recorder.Log("cast", "Lancé (identité incertaine) : %s", key) end
+        if ns.Sequence and ns.Sequence.OnUncertain then ns.Sequence.OnUncertain(key) end
+        return
+    end
     -- Jugement rapide : termine la recharge du Jugement (confirmé, Forever)
     -- Swift Judgement finishes Judgement's cooldown
     if key == "swift" then T.cdStart.judgement = nil end
@@ -324,6 +333,7 @@ function T.Active(key, now)
     local at = T.casts[key]
     if not at then return false end
     if T.voided[key] and T.voided[key] == at then return false end
+    if T.uncertain[key] and T.uncertain[key] == at then return false end
     local dur = T.Duration(key)
     return dur > 0 and ((now or GetTime()) - at) < dur
 end
@@ -821,10 +831,10 @@ function T.OnSpellcast(unitTarget, castGUID, spellId)
         if uncertain then T.castStats.uncertain = T.castStats.uncertain + 1 end
         -- Piété lancée sous Autorité avec des échos : libération en attente
         -- Righteousness cast over Command with echoes: release pending
-        if key == "righteousness" and T.seal == "command" and T.HasUnsealed()
+        if not uncertain and key == "righteousness" and T.seal == "command" and T.HasUnsealed()
             and (T.echo.inst or (T.echo.count or 0) > 0 or T.echo.conf == "unknown" or T.echo.conf == "minimum") then
             T.StartRelease()
-        elseif key ~= "righteousness" and S.CATALOG[key] and S.CATALOG[key].seal then
+        elseif not uncertain and key ~= "righteousness" and S.CATALOG[key] and S.CATALOG[key].seal then
             T.release = nil
         end
         T.OnCast(key, now, uncertain)
