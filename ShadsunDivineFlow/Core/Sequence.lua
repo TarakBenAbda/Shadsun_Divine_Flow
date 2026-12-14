@@ -138,16 +138,28 @@ function SEQ.OnCast(key, now)
     local a = SEQ.active
     if a then
         local def = SEQ.DEFS[a.id]
+        -- Délai vérifié à la réception du lancement (rc.4) / timeout on the cast event
+        if now - a.at > def.window then
+            finish("interrupted", "délai dépassé")
+            a = nil
+        end
+    end
+    if a then
+        local def = SEQ.DEFS[a.id]
         if def.steps[a.idx] == key then
             -- Validité vérifiée à la réception du lancement (état connu le
             -- plus récent + sceau suivi). / Validity checked on the cast event.
-            local st = SEQ.CurrentState()
+            local st = SEQ.CurrentState(now)
             if st then
                 local why = def.abort and def.abort(st, a.idx)
                 if why or not SEQ.StepValid(def, a.idx, st) then
                     finish("failed", why or "étape lancée hors conditions")
                     return
                 end
+            else
+                -- État absent ou trop ancien : l'étape avance, mais
+                -- l'objectif ne pourra pas être vérifié / stale state
+                a.unverified = true
             end
             a.steps[a.idx] = "succeeded"
             a.idx, a.at = a.idx + 1, now
@@ -167,7 +179,8 @@ function SEQ.OnCast(key, now)
         if def.steps[1] == key and (not def.spec or def.spec == spec)
             and (not def.flows or (sit and def.flows[sit.id])) then
             if a then finish("interrupted", "autre enchaînement") end
-            SEQ.active = { id = id, idx = 2, at = now, state = "awaiting", steps = { "succeeded", "next" } }
+            SEQ.active = { id = id, idx = 2, at = now, state = "awaiting", steps = { "succeeded", "next" },
+                targetGuid = SEQ.TargetGuid() }
             log("%s : démarré", def.label)
             return
         end
@@ -206,9 +219,32 @@ end
 
 -- État le plus récent connu, avec le sceau suivi par les lancements
 -- Latest known state, with the cast-tracked seal
-function SEQ.CurrentState()
+-- Lancement d'identité incertaine : jamais d'avancée ni de démarrage (rc.4)
+-- Uncertain cast: never advances nor starts a sequence
+function SEQ.OnUncertain(key)
+    local a = SEQ.active
+    if a and SEQ.DEFS[a.id].steps[a.idx] == key then
+        log("%s : étape %s lancée sans certitude, non comptée", SEQ.DEFS[a.id].label, key)
+    end
+end
+
+-- Identité de la cible au moment de l'événement (lisible seulement)
+-- Target identity at event time (plain only)
+function SEQ.TargetGuid()
+    if not UnitGUID then return nil end
+    local ok, g = pcall(UnitGUID, "target")
+    g = ok and ns.U.Plain(g) or nil
+    return type(g) == "string" and g or nil
+end
+
+SEQ.FRESH = 1.0      -- âge maximal de l'état pour valider une étape (s)
+SEQ.GOAL_MAX = 5.0   -- délai maximal pour vérifier un objectif (s)
+
+function SEQ.CurrentState(now)
     local last = ns.Bar and ns.Bar.last and ns.Bar.last.st
     if not last then return nil end
+    -- État trop ancien : inutilisable / stale state: unusable
+    if (now or GetTime()) - (last.now or 0) > SEQ.FRESH then return nil end
     local T = ns.Tracker
     local seal = T and T.seal
     if not seal then return last end
@@ -224,7 +260,12 @@ function SEQ.CheckGoal(st)
     l.goalPending = nil
     local def = SEQ.DEFS[l.id]
     local v
-    if def.goal then
+    -- Non vérifiable : état trop ancien au lancement, vérification trop
+    -- tardive, ou cible différente / non identifiable (rc.4).
+    -- Not verifiable: stale state, late check, other or unidentifiable target.
+    local sameTarget = l.targetGuid ~= nil and st.t and st.t.guid ~= nil and st.t.guid == l.targetGuid
+    local fresh = (st.now - (l.doneAt or st.now)) <= SEQ.GOAL_MAX
+    if def.goal and sameTarget and fresh and not l.unverified then
         local ok, r = pcall(def.goal, st)
         if ok then v = r end
     end

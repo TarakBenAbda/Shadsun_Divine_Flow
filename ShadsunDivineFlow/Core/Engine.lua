@@ -299,6 +299,9 @@ function E.Snapshot()
             if me == true or me == false then t.onMe = me end
         end
         t.threat = E.Threat(t)
+        -- Identité de la cible (lisible seulement) / target identity (plain only)
+        local guid = UnitGUID and U.Plain(select(2, pcall(UnitGUID, "target"))) or nil
+        t.guid = type(guid) == "string" and guid or nil
     end
     st.t = t
     st.group = safe(IsInGroup) and true or false
