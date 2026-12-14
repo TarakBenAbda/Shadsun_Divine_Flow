@@ -370,4 +370,12 @@ ns.EN = {
     ["%s · %d ligne(s) sur %d"] = "%s · %d line(s) of %d",
     ["en cours"] = "recording",
     ["arrêté"] = "stopped",
+    ["Tu encaisses : Bouclier sacré d'abord"] = "You are tanking: Holy Shield first",
+    ["en groupe : la cible peut quitter ton personnage (non vérifié)"] = "in a group: the target may leave you (not verified)",
+    ["plusieurs morts-vivants ou démons te frappent ?"] = "are several undead or demons hitting you?",
+    ["recharge non lisible"] = "cooldown unreadable",
+    ["ta cible est loin : seulement si d'autres ennemis t'entourent"] = "your target is far: only if other enemies surround you",
+    ["utilisabilité inconnue"] = "usability unknown",
+    ["Échos disparus (consommation probable) : reviens en %s"] = "Echoes gone (probably consumed): return to %s",
+    ["Échos expirés : reviens en %s"] = "Echoes expired: return to %s",
 }

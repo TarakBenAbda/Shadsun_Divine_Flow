@@ -133,10 +133,11 @@ function D.Report()
             .. tostring(T.echo.inst) .. " · identifiant appris " .. tostring(l.echoId) .. " · nom " .. tostring(l.echoName))
         local parts = {}
         for _, k in ipairs(sortedKeys(l.cd or {})) do parts[#parts + 1] = k .. "=" .. tostring(l.cd[k]) end
-        add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune") .. " · effacements (talents changés) " .. tostring(T.invalidated or 0))
+        add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune") .. " · effacements (talents changés) " .. tostring(T.invalidated or 0) .. " · configurations retrouvées " .. tostring(T.restored or 0))
         local cs = T.castStats
         add(string.format("Lancements : tentatives %d · réussis %d · échecs %d · identifiant caché %d (dont %d retrouvés par la tentative)",
             cs.attempts, cs.success, cs.failed, cs.secretIds, cs.fromAttempt))
+        add("Suivi des lancements incomplet (60 s) : " .. tostring(T.TrackingGap()) .. " · dernier retrait d'écho : " .. tostring(T.echoGone and T.echoGone.cause or "aucun"))
         add("Longanimité suivie : " .. tostring(T.Forbearance()) .. " · enchaînement : " .. (ns.Sequence and ns.Sequence.Describe() or "?"))
         local prov = {}
         for _, k in ipairs({ "judgement", "strike", "consecration", "holyShield", "swift", "bulwark", "bubble", "divProt", "loh" }) do
