@@ -31,6 +31,7 @@ IGNORE = {"[combat] show; hide", "HARMFUL|RAID", "%.1f %s", "%.1f %s=%d", "(x?)"
           "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)",
           "/cast [@player] ", "/cast [mod:shift,@target,help,nodead][@player] ", "%s : étape %d/%d (%s)", "aucun (dernier : %s, %s)",
           "autre enchaînement", "barre du jeu", "cible changée", "défaut", "délai dépassé", "fin du combat", "spécialisation changée", "échec de ", "mort", "envoi", "macro", "sorts", "talents",
+          ", objectif ", "aucun (dernier : %s, %s%s)", "non atteint", "non vérifiable", "étape lancée hors conditions",
           "cible perdue", "menace reprise", "sceau changé", "situation changée", "un autre tank a la cible"}
 EXTRA = ["Bouton %d", "Utilitaire %d", "une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."]
 

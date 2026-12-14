@@ -610,6 +610,11 @@ do
     check("Combat, noms cachés : sceau reconnu par son numéro d'instance (pas de « Remets le sceau »)",
         st.seal == "command" and st.hidden.auras and nowKey(ns) == "judgement", tostring(st.seal) .. " / " .. tostring(nowKey(ns)))
     check("Combat, noms cachés : bénédiction toujours vue (pas de repère rouge)", st.blessing == true)
+    -- rc.3 : talent explicitement absent (un écho vu plus tôt dans la
+    -- session prouverait sinon le talent) / talent explicitly absent
+    _G.IsPlayerSpell = function() return false end
+    tick(ns)
+    st = ns.Bar.last.st
     check("Combat, charges cachées, talent absent : pas d'étape « à surveiller »", st.echoKnown == false and not ns.Bar.watch)
     _G.IsPlayerSpell = function(id) return id == 1310735 end
     tick(ns)
@@ -1897,6 +1902,9 @@ scenario("B03", "Sans talent, 3 échos résiduels : pas d'échange",
     "Vindicte, Autorité, talent absent, compteur résiduel à 3 et buff lu x3", "Évaluation",
     "Pas de Sceau de piété, pas d'alerte « 3 échos confirmés »", function()
     fresh({ page = 2 })
+    -- rc.3 : un écho lu en clair prouve le talent ; « absent » doit donc être
+    -- explicite (IsPlayerSpell = faux) / talent explicitly absent
+    _G.IsPlayerSpell = function() return false end
     buff("Sceau d’autorité"); buff("Écho d'autorité", { count = 3 }); setTarget({ hostile = true, hp = 9000, max = 9000 })
     cds["Jugement"] = { M.time, 8 }; cds["Frappe sacrée"] = { M.time, 10 }
     sns.Tracker.echo = { inst = 9, count = 3, at = M.time, source = "read", conf = "confirmed" }
@@ -2185,6 +2193,314 @@ scenario("C6", "Même confiance sur la barre, le centre et les barres du jeu",
     local hud = sns.Hud.frame and sns.Hud.frame.now.__text or ""
     return nc() == "conditional" and b and b.__border and b.__border[2] == 0.6 and col and col[2] == 0.6 and hud:find("ffff9933", 1, true) ~= nil,
         tostring(key) .. " " .. tostring(col and col[2]) .. " " .. hud
+end)
+
+-- ----------------------------------------------------- rc.3 (audit n° 3) ----
+section("Scénarios 0.5.0-rc.3")
+local function refuse(filter)
+    local real = _G.UnitAura
+    _G.UnitAura = function(n, i, f)
+        if n == "player" and (f or "HELPFUL") == filter then error("restricted: secret while tainted") end
+        return real(n, i, f)
+    end
+    return function() _G.UnitAura = real end
+end
+local function refuseTarget()
+    local real = _G.UnitAura
+    _G.UnitAura = function(n, i, f) if n == "target" then error("restricted") end return real(n, i, f) end
+end
+-- BUG-09 : sceau inconnu ≠ sceau absent
+scenario("S1", "Auras illisibles, aucun lancement : sceau inconnu",
+    "Vindicte, Solo, combat, cible hostile", "Lecture des buffs refusée, aucun sceau lancé depuis le chargement",
+    "Pas de « Plus de sceau actif » ; Autorité conseillée en orange « sceau illisible »", function()
+    fresh({ page = 2 })
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true
+    refuse("HELPFUL"); upd()
+    local ok = not hasAlert("Plus de sceau actif") and nk() == "command" and nc() == "conditional" and unk("sceau illisible")
+        and sns.Bar.last.st.sealState == "unknown"
+    M.combat, M.inFight = false, false
+    return ok, tostring(nk()) .. " " .. tostring(nc()) .. " " .. tostring(sns.Bar.last.st.sealState)
+end)
+scenario("S2", "Auras illisibles, Autorité lancée : sceau suivi",
+    "Vindicte, Solo, combat", "Autorité lancée (réussie), puis lecture refusée",
+    "Sceau suivi (état tracked), pas d'alerte, Jugement conseillé", function()
+    fresh({ page = 2 })
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true
+    cast(20375); refuse("HELPFUL"); upd()
+    local st = sns.Bar.last.st
+    local ok = st.sealState == "tracked" and st.seal == "command" and not hasAlert("Plus de sceau") and nk() == "judgement"
+    M.combat, M.inFight = false, false
+    return ok, tostring(st.sealState) .. " " .. tostring(nk())
+end)
+scenario("S3", "Auras lisibles sans sceau : absence confirmée",
+    "Vindicte, Solo, combat", "Aucun sceau dans les buffs lisibles", "Alerte « Plus de sceau actif », état absent", function()
+    fresh({ page = 2 })
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true; upd()
+    local ok = hasAlert("Plus de sceau actif") and sns.Bar.last.st.sealState == "absent" and nc() == "verified"
+    M.combat, M.inFight = false, false
+    return ok, tostring(sns.Bar.last.st.sealState)
+end)
+scenario("S4", "Protection, auras illisibles, aucun lancement",
+    "Protection, Tank mono-cible, combat", "Lecture des buffs refusée", "Sceau de fureur en orange, pas d'alerte affirmative", function()
+    fresh({ page = 5, book = PROT_BOOK, talents = { 0, 31, 5 }, sv = { opener = "never" } })
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true
+    refuse("HELPFUL"); upd()
+    local ok = nk() == "fury" and nc() == "conditional" and not hasAlert("Plus de sceau actif")
+    M.combat, M.inFight = false, false
+    return ok, tostring(nk()) .. " " .. tostring(nc())
+end)
+-- BUG-10 : association des tentatives
+local function secretOn() _G.issecretvalue = function(v) return v == SECRET end end
+scenario("G1", "Tentative sans GUID : association incertaine",
+    "Vindicte, identifiant caché", "Clic (sans GUID) puis réussite secrète GUID g1",
+    "Lancement noté incertain, recharge jamais confirmée", function()
+    fresh({ page = 2 }); secretOn()
+    _G.GetSpellCooldown = function() return SECRET, SECRET, 1 end
+    sns.Tracker.Attempt("strike", "test")
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", SECRET)
+    local c = sns.Spells.CdState("strike")
+    return sns.Tracker.casts.strike ~= nil and sns.Tracker.uncertain.strike ~= nil and not c.confirmed and c.source == "uncertain",
+        tostring(sns.Tracker.uncertain.strike) .. " " .. tostring(c.source)
+end)
+scenario("G2", "GUID de réussite absent : association incertaine",
+    "Vindicte, identifiant caché", "Envoi Frappe g1, réussite secrète sans GUID lisible", "Lancement incertain", function()
+    fresh({ page = 2 }); secretOn()
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "cible", "g1", 679)
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", SECRET, SECRET)
+    return sns.Tracker.uncertain.strike ~= nil, tostring(sns.Tracker.uncertain.strike)
+end)
+scenario("G3", "Deux lancements rapprochés",
+    "Vindicte, identifiants cachés", "Envoi Frappe g1, envoi Jugement g2, réussites g1 puis g2",
+    "Chaque réussite attribuée au bon sort, avec certitude", function()
+    fresh({ page = 2 }); secretOn()
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "cible", "g1", 679)
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "cible", "g2", 20271)
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", SECRET)
+    local s1 = sns.Tracker.casts.strike ~= nil and sns.Tracker.casts.judgement == nil
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g2", SECRET)
+    return s1 and sns.Tracker.casts.judgement ~= nil and not sns.Tracker.uncertain.strike and not sns.Tracker.uncertain.judgement,
+        tostring(s1)
+end)
+scenario("G4", "Tentative puis sort non catalogué",
+    "Vindicte, identifiant caché", "Clic Frappe (sans GUID), envoi d'un autre sort g5 (Pierre de foyer), réussite g5 secrète",
+    "Rien d'attribué à la Frappe", function()
+    fresh({ page = 2 }); secretOn()
+    sns.Tracker.Attempt("strike", "test")
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "g5", 8690)
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g5", SECRET)
+    return sns.Tracker.casts.strike == nil, tostring(sns.Tracker.casts.strike)
+end)
+scenario("G5", "Ordre inattendu : réussite avant l'envoi",
+    "Vindicte, identifiant caché", "Réussite secrète g1, puis envoi Frappe g1",
+    "Aucune attribution certaine ; suivi marqué incomplet", function()
+    fresh({ page = 2 }); secretOn()
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", SECRET)
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "cible", "g1", 679)
+    return sns.Tracker.casts.strike == nil and sns.Tracker.TrackingGap(), tostring(sns.Tracker.casts.strike)
+end)
+scenario("G6", "Clic reçu après l'envoi : GUID gardé",
+    "Vindicte, identifiant caché", "Envoi Frappe g1, puis PostClick (sans GUID), réussite g1 secrète",
+    "Attribution certaine à la Frappe", function()
+    fresh({ page = 2 }); secretOn()
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", "cible", "g1", 679)
+    sns.Tracker.Attempt("strike", "bar")
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", SECRET)
+    return sns.Tracker.casts.strike ~= nil and not sns.Tracker.uncertain.strike, tostring(sns.Tracker.uncertain.strike)
+end)
+scenario("G7", "Suivi incomplet et longue recharge",
+    "Protection, recharges cachées, chargé depuis 2000 s, lancement non identifié il y a 90 s", "Évaluation d'Imposition des mains (20 min)",
+    "Recharge « non lisible », jamais disponible présumée", function()
+    fresh({ page = 8, book = PROT_BOOK, talents = { 0, 31, 5 } }); secretOn()
+    sns.Tracker.since = M.time - 2000
+    sns.Tracker.gapAt = M.time - 90
+    _G.GetSpellCooldown = function() return SECRET, SECRET, 1 end
+    local c = sns.Spells.CdState("loh")
+    return c.source == "unreadable", tostring(c.source)
+end)
+-- BUG-11 : suivi invalidé ne réapparaît pas
+local function staleScen(id, name, pageOpts, doCast, after, check_)
+    scenario(id, "Effet démenti puis lecture perdue : " .. name, "Lecture fiable puis indisponible", "Lancé, absent à la lecture 1 s après, puis lecture refusée",
+        "L'effet ne réapparaît pas", function()
+        fresh(pageOpts)
+        setTarget({ hostile = true, hp = 9000, max = 9000, ctype = "Humanoïde" })
+        doCast(); M.time = M.time + 1; upd()
+        after(); M.combat, M.inFight = true, true; upd()
+        local ok, info = check_(sns.Bar.last.st)
+        M.combat, M.inFight = false, false
+        return ok, info
+    end)
+end
+local PROT = { page = 8, book = PROT_BOOK, talents = { 0, 31, 5 } }
+staleScen("I1", "Longanimité", PROT, function() cast(642) end, function() refuse("HARMFUL") end,
+    function(st) return st.forbearance == false, tostring(st.forbearance) end)
+staleScen("I2", "défensif (Rempart)", PROT, function() cast(1311015) end, function() refuse("HELPFUL") end,
+    function(st) return st.defActive == false, tostring(st.defActive) end)
+staleScen("I3", "sceau", { page = 2 }, function() cast(20375) end, function() refuse("HELPFUL") end,
+    function(st) return st.seal == nil and st.sealState == "unknown", tostring(st.seal) .. " " .. tostring(st.sealState) end)
+staleScen("I4", "Jugement du Croisé", { page = 1 }, function() buff("Sceau du Croisé"); cast(21082); cast(20271) end, function() refuseTarget() end,
+    function(st) return st.t.jotc == false, tostring(st.t.jotc) end)
+staleScen("I5", "étourdissement", { page = 4 }, function() cast(853) end, function() refuseTarget() end,
+    function(st) return st.t.stunned == false, tostring(st.t.stunned) end)
+staleScen("I6", "Fureur vertueuse", PROT, function() buff("Fureur vertueuse"); upd(); clearBuffs() end, function() refuse("HELPFUL") end,
+    function(st) return st.rf == false, tostring(st.rf) end)
+-- BUG-12 : Colère divine et Bouclier sacré en tank
+scenario("H1", "Colère divine pendant que tu encaisses : à vérifier",
+    "Protection, Tank pack, combat, tu tanks, morts-vivants, Bouclier sacré lu actif, Jugement et Consécration en recharge", "Évaluation",
+    "Colère divine en orange (incantation non vérifiée sous les coups) ; Bouclier sacré pas renouvelé", function()
+    fresh({ page = 6, book = PROT_BOOK, talents = { 0, 31, 5 } })
+    _G.UnitThreatSituation = function() return 3 end
+    buff("Sceau de fureur"); buff("Fureur vertueuse"); buff("Bouclier sacré")
+    setTarget({ hostile = true, hp = 9000, max = 9000, ctype = "Mort-vivant" }); unit.targettarget = { exists = true, isPlayer = true }
+    cds["Jugement"] = { M.time, 8 }; cds["Consécration"] = { M.time, 8 }
+    M.combat, M.inFight = true, true; upd()
+    local ok = nk() == "holyWrath" and nc() == "conditional" and unk("incantation")
+    M.combat, M.inFight = false, false
+    return ok, tostring(nk()) .. " " .. tostring(nc())
+end)
+scenario("H2", "Bouclier sacré suivi actif (auras illisibles) : pas de priorité défensive",
+    "Protection, Tank pack, combat, tu tanks", "Bouclier sacré lancé il y a 2 s, buffs illisibles",
+    "Pas de « Tu encaisses : Bouclier sacré d'abord »", function()
+    fresh({ page = 6, book = PROT_BOOK, talents = { 0, 31, 5 } })
+    _G.UnitThreatSituation = function() return 3 end
+    setTarget({ hostile = true, hp = 9000, max = 9000 })
+    M.combat, M.inFight = true, true
+    cast(1311649); cast(20925); M.time = M.time + 2; refuse("HELPFUL"); upd()
+    local n = sns.Bar.last.now
+    local ok = not (n and n.reason == "Tu encaisses : Bouclier sacré d'abord")
+    M.combat, M.inFight = false, false
+    return ok, tostring(n and n.key) .. " " .. tostring(n and n.reason)
+end)
+-- BUG-13 : talent Courroux descellé
+scenario("U1", "Ancien identifiant d'écho, talent absent",
+    "Vindicte, identifiant d'écho appris autrefois, IsPlayerSpell = faux, compteur résiduel 3", "Évaluation sous Autorité",
+    "Talent absent : pas d'échange ni de ligne d'échos", function()
+    fresh({ page = 2, sv = { learned = { echoId = 1311703, cd = {}, dur = {} } } })
+    _G.IsPlayerSpell = function() return false end
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    sns.Tracker.echo = { inst = 9, count = 3, at = M.time, source = "events", conf = "confirmed" }
+    M.combat, M.inFight = true, true; upd()
+    local ok = sns.Bar.last.st.unsealedState == "absent" and nk() ~= "righteousness" and not sns.Bar.watch
+    M.combat, M.inFight = false, false
+    return ok, tostring(sns.Bar.last.st.unsealedState) .. " " .. tostring(nk())
+end)
+scenario("U2", "Talent non vérifiable (IsPlayerSpell absent), identifiant appris",
+    "Vindicte, IsPlayerSpell indisponible, identifiant d'écho appris, combat, buffs illisibles, Autorité suivie", "Évaluation",
+    "État « possible » ; ligne d'échos marquée « talent non vérifiable », jamais d'échange vert", function()
+    fresh({ page = 2, sv = { learned = { echoId = 1311703, cd = {}, dur = {} } } })
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true
+    cast(20375); refuse("HELPFUL"); upd()
+    local txt = sns.Bar.frame.nextText.__text or ""
+    local ok = sns.Bar.last.st.unsealedState == "possible" and txt:find("talent non vérifiable", 1, true) ~= nil
+        and not (nk() == "righteousness" and nc() == "verified")
+    M.combat, M.inFight = false, false
+    return ok, tostring(sns.Bar.last.st.unsealedState) .. " " .. txt
+end)
+scenario("U4", "Écho lu en clair : talent confirmé même sans IsPlayerSpell",
+    "Vindicte, IsPlayerSpell indisponible", "Écho d'autorité x2 lu", "État « confirmed »", function()
+    fresh({ page = 2 })
+    buff("Sceau d’autorité"); buff("Écho d'autorité", { count = 2 }); upd()
+    return sns.Bar.last.st.unsealedState == "confirmed", tostring(sns.Bar.last.st.unsealedState)
+end)
+scenario("U3", "Talent confirmé", "Vindicte, IsPlayerSpell = vrai", "Évaluation", "État « confirmed »", function()
+    fresh({ page = 2 }); _G.IsPlayerSpell = function(id) return id == 1310735 end; upd()
+    return sns.Bar.last.st.unsealedState == "confirmed", tostring(sns.Bar.last.st.unsealedState)
+end)
+-- BUG-14 : moteur d'enchaînements
+scenario("Q1", "Plus aucun contournement des conditions (ignoreCond)", "Code source", "Lecture de Core/Engine.lua",
+    "Le mot ignoreCond n'existe plus", function()
+    local src = assert(io.open(ADDON .. "/Core/Engine.lua")):read("*a")
+    return src:find("ignoreCond", 1, true) == nil, "présent : " .. tostring(src:find("ignoreCond", 1, true) ~= nil)
+end)
+scenario("Q2", "Enchaînement lancé hors de sa situation : jamais démarré",
+    "Vindicte, page Solo", "Marteau de la justice lancé, puis passage en page Contrôle", "Aucun enchaînement actif, aucune étape", function()
+    fresh({ page = 2 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    cast(853)
+    local started = sns.Sequence.active ~= nil
+    _G.ShadsunDivineFlowBar:SetAttribute("page", 4); upd()
+    local n = sns.Bar.last.now
+    return not started and not (n and n.step), tostring(started) .. " " .. tostring(n and n.step)
+end)
+scenario("Q3", "Étape lancée alors qu'elle n'est pas valide : échec",
+    "Vindicte, Contrôle, Autorité", "Marteau de la justice, puis l'Autorité tombe (Piété), puis Jugement lancé",
+    "Enchaînement « failed » (pas « done »)", function()
+    fresh({ page = 4 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    cast(853); clearBuffs(); buff("Sceau de piété"); sns.Tracker.seal = "righteousness"; upd()
+    cast(20271)
+    local l = sns.Sequence.last
+    return l and l.state ~= "done", tostring(l and l.state) .. " " .. tostring(l and l.why)
+end)
+scenario("Q3b", "Validité vérifiée à la réception du lancement (sans évaluation entre-temps)",
+    "Vindicte, Contrôle, Autorité", "Marteau de la justice, puis sceau Piété lancé et Jugement lancé sans évaluation intermédiaire",
+    "Enchaînement non « done »", function()
+    fresh({ page = 4 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    cast(853); cast(21084); cast(20271)
+    local l = sns.Sequence.last
+    return l and l.state ~= "done", tostring(l and l.state) .. " " .. tostring(l and l.why)
+end)
+scenario("Q4", "Enchaînement terminé ≠ objectif atteint",
+    "Vindicte, Élite, debuffs de la cible lisibles", "Croisé, Jugement, Autorité lancés ; aucun Jugement du Croisé sur la cible",
+    "Enchaînement « done », objectif « non atteint » ; avec le debuff lu : « atteint »", function()
+    fresh({ page = 1 })
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); clearBuffs(); buff("Sceau d’autorité"); cast(20375)
+    M.time = M.time + 1; upd()
+    local g1 = sns.Sequence.last and sns.Sequence.last.state == "done" and sns.Sequence.last.goal
+    fresh({ page = 1 })
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); auras.target.HARMFUL = { { "Jugement du Croisé" } }
+    clearBuffs(); buff("Sceau d’autorité"); cast(20375)
+    M.time = M.time + 1; upd()
+    local g2 = sns.Sequence.last and sns.Sequence.last.goal
+    return g1 == "non atteint" and g2 == "atteint", tostring(g1) .. " / " .. tostring(g2)
+end)
+-- Vérifications finales
+scenario("F1", "Touches de tes barres du jeu et cible amie : sorts personnels protégés",
+    "Protection, Urgence, mode « touches de mes barres du jeu », vie 10 %, allié ciblé", "Évaluation",
+    "Touche Divine Flow pour Imposition des mains, pas de couleur sur la barre du jeu, alerte « cible amie »", function()
+    fresh({ page = 8, book = PROT_BOOK, talents = { 0, 31, 5 }, sv = { keyMode = "game" } })
+    local cap = captureBars()
+    _G.UnitIsFriend = function(_, u) return u == "target" end
+    sns.GameBars.KeyOf = function(k) return "G" .. k end
+    unit.player.hp = 900
+    for _, n in ipairs({ "Rempart de templier", "Protection divine", "Bouclier divin" }) do cds[n] = { M.time, 300 } end
+    setTarget({ hostile = false, hp = 5000, max = 5000 }); upd()
+    local b
+    for _, x in ipairs(sns.Bar.slots) do if x.spellKey == "loh" then b = x end end
+    local lbl = b and sns.Bar.KeyLabel(b) or "?"
+    local ok = nk() == "loh" and lbl ~= "Gloh" and not (cap.colors and cap.colors.loh) and hasAlert("cible amie")
+    _G.UnitIsFriend = nil
+    return ok, tostring(nk()) .. " " .. lbl
+end)
+scenario("F2", "Vie, menace et auras inconnues : indications cohérentes",
+    "Protection, Tank mono-cible, combat, vie secrète, menace absente, buffs illisibles", "Évaluation",
+    "Aucune affirmation (pas de « Vie basse », « Plus de sceau », « frappe un allié » en grand) ; conseil orange", function()
+    fresh({ page = 5, book = PROT_BOOK, talents = { 0, 31, 5 }, sv = { opener = "never" } })
+    secretOn()
+    local real = _G.UnitHealth
+    _G.UnitHealth = function(n) if n == "player" then return SECRET end return real(n) end
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); unit.targettarget = { exists = true, isPlayer = false }
+    M.combat, M.inFight = true, true; refuse("HELPFUL"); upd()
+    local bigs = {}
+    for _, a in ipairs(sns.Bar.last.alerts) do if a.big then bigs[#bigs + 1] = a.key end end
+    local ok = #bigs == 0 and nc() == "conditional"
+    M.combat, M.inFight = false, false
+    return ok, table.concat(bigs, ",") .. " " .. tostring(nc())
+end)
+scenario("F3", "Guide synchronisé avec les règles",
+    "Guide et situations", "Comparaison", "Chaque sort du déroulé du guide est sur la barre de la situation (ou Fureur vertueuse) ; chaque règle a son sort sur la barre", function()
+    local bad = {}
+    for _, s_ in ipairs(sns.Situations.LIST) do
+        local slots = {}
+        for _, k in ipairs(s_.slots) do slots[k] = true end
+        for _, stp in ipairs((sns.Guide.SIT[s_.id] or {}).steps or {}) do
+            if not slots[stp[1]] and stp[1] ~= "rf" then bad[#bad + 1] = s_.id .. ":" .. stp[1] end
+        end
+        for _, r in ipairs(s_.rules) do if not slots[r[1]] then bad[#bad + 1] = s_.id .. ":règle " .. r[1] end end
+    end
+    return #bad == 0, table.concat(bad, ", ")
 end)
 
 -- Rapport / report
