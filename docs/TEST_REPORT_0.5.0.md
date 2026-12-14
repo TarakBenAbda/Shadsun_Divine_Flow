@@ -1,8 +1,40 @@
-# Rapport de tests 0.5.0 (rc.1 puis rc.2)
+# Rapport de tests 0.5.0 (rc.1, rc.2, rc.3)
 
 Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
+
+## 00. Version candidate rc.3 (14 décembre 2026, après le troisième audit)
+
+| Suite | Résultat rc.3 |
+|---|---|
+| `lua5.1 run_tests.lua` | 316 réussis, 0 échec (les 285 tests rc.2 + 31 nouveaux) |
+| `lua5.1 run_tests_modern.lua` | 316 réussis, 0 échec |
+| Globales, traductions (500 textes), mise en page, syntaxe | sans erreur |
+| Scénarios (`tests/TEST_RESULTS.md`) | 108 PASS, 0 FAIL, 1 SKIPPED |
+
+### Tests rc.3 écrits avant les correctifs
+
+31 scénarios (S1 à S4, G1 à G7, I1 à I6, H1, H2, U1 à U4, Q1 à Q4 et Q3b, F1 à F3) lancés sur le code rc.2 : **25 échouaient**. Les 6 qui passaient déjà :
+
+| Scénario | Pourquoi |
+|---|---|
+| G5 | Une réussite reçue avant l'envoi n'était déjà pas attribuée. |
+| I4, I5 | rc.2 effaçait déjà le debuff de Jugement et l'étourdissement démentis. |
+| I6 | La dernière lecture de Fureur vertueuse était déjà gardée. |
+| Q3 | Une évaluation intermédiaire interrompait déjà l'enchaînement ; Q3b (sans évaluation entre l'étape et le lancement) échouait et prouve le défaut. |
+| F3 | Guide et règles étaient déjà alignés pour les sorts de chaque situation (test gardé comme garde-fou). |
+
+Scénarios dont l'état initial a été précisé avant correction : G1 (recharges cachées : avec une recharge lisible, la lecture l'emporte à juste titre sur l'incertitude du lancement) ; U2 (redéfini sans écho lu en clair, car un écho lu prouve le talent, voir U4).
+
+### Tests existants dont l'état initial a été précisé
+
+| Test | Changement | Raison |
+|---|---|---|
+| « Combat, charges cachées, talent absent » (suite principale) | `IsPlayerSpell` répond faux | rc.3 : un écho vu en clair plus tôt dans la session prouve le talent ; l'absence doit être explicite. |
+| B03 | `IsPlayerSpell` répond faux | Même raison. |
+
+Aucun résultat attendu n'a été modifié en rc.3. Le test « Sceau expiré en combat (durée apprise) » passe toujours : l'alerte de sceau reste, formulée « Sceau probablement expiré (durée estimée) ».
 
 ## 0. Version candidate rc.2 (14 décembre 2026, après le deuxième audit)
 

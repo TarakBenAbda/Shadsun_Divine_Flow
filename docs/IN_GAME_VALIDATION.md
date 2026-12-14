@@ -1,4 +1,4 @@
-# Validation en jeu de la 0.5.0-rc.2
+# Validation en jeu de la 0.5.0-rc.3
 
 Auteur : Tarak Ben Abda – décembre 2026
 
@@ -8,7 +8,7 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 
 | # | Étape | Prérequis | Ennemi | Actions | Résultat attendu | Signes d'échec | À envoyer |
 |---|---|---|---|---|---|---|---|
-| 1 | Chargement et migration | 0.4.7 installée et utilisée | aucun | Remplacer le dossier, `/reload` | Barre à la même place et à la même taille, mêmes touches, même page ; `/sdf diag` : version 0.5.0-rc.2, « effacements 0 », recharges apprises gardées | Barre replacée, touches perdues, erreur Lua | Capture, diag |
+| 1 | Chargement et migration | 0.4.7 installée et utilisée | aucun | Remplacer le dossier, `/reload` | Barre à la même place et à la même taille, mêmes touches, même page ; `/sdf diag` : version 0.5.0-rc.3, « effacements 0 », recharges apprises gardées | Barre replacée, touches perdues, erreur Lua | Capture, diag |
 | 2 | Spécialisation Vindicte | Talents Vindicte | aucun | `/sdf auto`, onglet Diagnostic | « spécialisation détectée par talents » ou « sorts », pages 1 à 4 | Pages Protection | Diag |
 | 3 | Solo | Situation Solo | monstre normal | Combat complet en suivant la barre | Autorité, Jugement, Frappe sacrée en vert ; « Ensuite » cohérent ; pas d'orange sans raison affichée | Conseil vert sur un sort hors de portée, « Ensuite » = même sort | Enregistrement |
 | 4 | Élite / boss | Situation Élite / boss | élite de ton niveau ou monstre rare (sinon un monstre normal pour l'ouverture seulement) | Ouverture | Croisé → Jugement (étape « Ouverture au Croisé 2/3 ») → Autorité, « Ensuite : Sceau d'autorité » pendant le Jugement | Croisé redemandé dans les 40 s | Enregistrement, diag |
@@ -40,3 +40,12 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 - Étape 9 : changer de spécialisation deux fois ; au retour, la ligne « configurations retrouvées » du diagnostic doit augmenter et les recharges apprises revenir.
 - Étape 11 : s'éloigner de sa cible pendant un pack : la Consécration doit passer en orange, pas disparaître.
 - Étape 15 : provoquer en même temps une Épuration et une vie basse : l'alerte « Vie basse » doit s'afficher en premier.
+
+## Points ajoutés en rc.3
+
+- Étape 2 : relever dans `/sdf diag` la ligne « Courroux descellé : état … · IsPlayerSpell … ». Si l'état est « absent » alors que le talent est appris, le signaler : c'est la seule hypothèse de rc.3 qui peut couper les conseils d'échos.
+- Étape 3 : après le combat, ligne « Lancements » : le nombre de lancements « incertains » doit rester proche de zéro. S'il grimpe, les GUID ne sont pas lisibles sur ce client.
+- Étape 5 : en combat, si le jeu cache tes buffs, le message doit être « Sceau illisible : vérifie… » ou « Sceau probablement expiré (durée estimée) », jamais « Plus de sceau actif ».
+- Étape 11 : lire le temps d'incantation de Colère divine dans son info-bulle ; noter si les coups reçus la retardent. La barre doit la proposer en orange quand tu encaisses, après le Bouclier sacré.
+- Étape 13 : sélectionner un allié, descendre sous 15 % : la touche affichée pour Imposition des mains doit être celle de Divine Flow, pas celle de ta barre, et l'alerte « Attention, cible amie sélectionnée » doit apparaître.
+- Étape 16 : après un enchaînement (ouverture au Croisé), l'enregistreur doit écrire « objectif atteint », « non atteint » ou « non vérifiable ».

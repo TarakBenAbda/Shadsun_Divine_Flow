@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0-rc.3 – December 2026 (release candidate, to be validated in game)
+- Seals: when the game hides your buffs, the add-on no longer says "No seal up"; it asks you to check your seal (orange), or says "Seal probably expired" when its estimated duration has passed.
+- Casts: several attempts tracked at once with their cast ID; an uncertain association is never shown as sure.
+- An effect disproved by a reliable read (Forbearance, defensive, seal, Righteous Fury) no longer comes back when reading is lost.
+- Tank pack: Holy Wrath in orange while you are tanking (cast not verified under hits); Holy Shield never renewed while it is seen active.
+- Unsealed Wrath: an old learned ID no longer proves the talent; "talent cannot be verified" in orange.
+- Sequences: started only in their situation, checked on every cast; the recorder tells a finished sequence from a reached goal.
+- Your game-bar keys: Lay on Hands, Flash of Light (Emergency) and Cleanse keep the Divine Flow key, and an alert warns when a friendly target is selected.
+
 ## 0.5.0-rc.2 – December 2026 (release candidate, to be validated in game)
 - Sequences: bound to their situation, interrupted when the seal, target or threat changes; they never bypass rule conditions any more.
 - Protection: no Judgement under Seal of Fury when another tank holds the target (it would taunt). In Tank pack, Holy Shield first when you are tanking; Consecration in orange when your target is far (other enemies may surround you). Divine Shield in a group: your call (orange).

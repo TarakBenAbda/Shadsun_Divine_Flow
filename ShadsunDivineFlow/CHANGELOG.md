@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 0.5.0-rc.3 – décembre 2026 (version candidate, à valider en jeu)
+- Sceaux : quand le jeu cache tes buffs, l'add-on ne dit plus « Plus de sceau actif » ; il te demande de vérifier ton sceau (orange), ou indique « Sceau probablement expiré » quand sa durée estimée est passée.
+- Lancements : plusieurs tentatives suivies à la fois, avec leur identifiant de lancement ; une association incertaine n'est jamais présentée comme sûre.
+- Un effet démenti par une lecture fiable (Longanimité, défensif, sceau, Fureur vertueuse) ne réapparaît plus quand la lecture se perd.
+- Tank pack : Colère divine en orange quand tu encaisses (incantation non vérifiée sous les coups) ; Bouclier sacré jamais renouvelé tant qu'il est vu actif.
+- Courroux descellé : un ancien identifiant appris ne prouve plus le talent ; « talent non vérifiable » en orange.
+- Enchaînements : démarrés seulement dans leur situation, vérifiés à chaque lancement ; l'enregistreur distingue enchaînement terminé et objectif atteint.
+- Touches de tes barres du jeu : Imposition des mains, Éclair lumineux (Urgence) et Épuration gardent la touche Divine Flow, et une alerte prévient quand une cible amie est sélectionnée.
+
 ## 0.5.0-rc.2 – décembre 2026 (version candidate, à valider en jeu)
 - Enchaînements : liés à leur situation, interrompus si le sceau, la cible ou la menace change ; ils ne contournent plus jamais les conditions des règles.
 - Protection : plus de Jugement sous Sceau de fureur quand un autre tank a la cible (il provoquerait). En Tank pack, Bouclier sacré d'abord quand tu encaisses ; Consécration en orange si ta cible est loin (d'autres ennemis peuvent t'entourer). Bouclier divin en groupe : à décider (orange).

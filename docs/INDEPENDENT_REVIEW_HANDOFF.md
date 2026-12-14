@@ -1,4 +1,4 @@
-# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.2
+# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.3
 
 Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
@@ -6,14 +6,15 @@ Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
 | Élément | Valeur |
 |---|---|
-| Version | 0.5.0-rc.2 (version candidate, non publiée ; rc.1 = commit `70be985`) |
+| Version | 0.5.0-rc.3 (version candidate, non publiée ; rc.1 = `70be985`, rc.2 = `24e034c`) |
 | Dépôt | https://github.com/TarakBenAbda/Shadsun_Divine_Flow |
 | Branche | `feature/0.5.0-combat-engine-reliability` (main non modifiée) |
 | Base | 0.4.7, `d4ad27b64078adc89d51f9432b3a1ae3f1a21aa7` |
-| Dernier commit de code testé | rc.2 : `afac6fe` (rc.1 : `33fa693`) ; les commits suivants ne touchent que `docs/` |
+| Dernier commit de code testé | rc.3 : `d8784cf` (rc.2 : `afac6fe`, rc.1 : `33fa693`) ; les commits suivants ne touchent que `docs/` |
 | Commit final | dernier commit de la branche |
 | Différence avec 0.4.7 (code et tests) | rc.1 : 26 fichiers, +2311 / −374 lignes (`git diff --stat d4ad27b 33fa693 -- ShadsunDivineFlow tests`) |
 | Différence rc.1 → rc.2 | 17 fichiers, +869 / −150 lignes (`git diff --stat 33fa693 afac6fe -- ShadsunDivineFlow tests`) |
+| Différence rc.2 → rc.3 | 20 fichiers, +750 / −102 lignes (`git diff --stat afac6fe d8784cf -- ShadsunDivineFlow tests`) |
 
 ## 2. Architecture
 
@@ -127,6 +128,29 @@ Chaque point a été vérifié dans le code rc.1 avant correction ; les tests on
 - L'autre tank n'est reconnu que par son rôle lisible (`UnitGroupRolesAssigned`).
 - Toutes ces corrections sont testées sur le client simulé uniquement.
 
+## 10 bis. Corrections rc.3 (troisième audit indépendant)
+
+Tests écrits d'abord : 25 des 31 nouveaux scénarios échouaient sur rc.2 (`TEST_REPORT_0.5.0.md`, section 00).
+
+| ID | Constat vérifié | Correctif | Fichiers | Tests | Risque restant | En jeu |
+|---|---|---|---|---|---|---|
+| BUG-09 | Confirmé : buffs illisibles sans sceau suivi → `st.seal = nil` → « Plus de sceau actif » et Autorité « vérifiée » | `st.sealState` : `confirmed`, `absent` (lecture fiable), `tracked`, `unknown` ; `needSeal` / `hasSeal` → `"maybe"` quand inconnu ; alerte « Sceau illisible : vérifie… » (orange) ; fin estimée dépassée → « Sceau probablement expiré (durée estimée) » | Engine, Situations | S1 à S4, F2 | Un sceau recalé par instance est « suivi », pas « confirmé » | Étape 5 |
+| BUG-10 | Confirmé : un GUID manquant d'un côté suffisait ; un clic écrasait la tentative avec GUID ; une seule tentative en attente | Liste de tentatives (6, 1,5 s) ; clic sans GUID ignoré si une tentative du même sort a un GUID ; sorts non catalogués gardés ; association sans GUID commun = **incertaine** (`T.uncertain`, recharge jamais confirmée, « lancement non confirmé ») ; suivi incomplet jugé sur toute la durée de la recharge | Tracker, Spells, Engine | G1 à G7 | GUID illisibles en jeu : tout devient incertain (orange) | Étapes 3, 14, 17 |
+| BUG-11 | Confirmé : Longanimité, défensifs et sceau démentis revenaient quand la lecture se perdait | Démenti définitif : `T.forbearanceAt = nil`, `T.Void(k)`, sceau suivi effacé ; Fureur vertueuse : état `confirmed` / `absent` / `tracked` / `unknown` | Engine, Tracker | I1 à I6 | — | Étape 13 |
+| BUG-12 | Vérifié : Colère divine étourdit 2 s les morts-vivants et démons sur Forever (source bêta) ; temps d'incantation sur Forever introuvable (2 s en Classic, retardée par les coups) | Pendant le tanking : Colère divine en orange (« incantation sous les coups : temps d'incantation non vérifié »), toujours après le Bouclier sacré défensif ; Bouclier sacré jamais renouvelé tant qu'il est lu actif, ni en priorité défensive quand il est suivi actif ; guide mis à jour | Situations, Engine, Guide | H1, H2 | Charges du Bouclier sacré illisibles : renouvellement possible dès la fin de recharge | Étape 11 (lire le temps d'incantation dans l'info-bulle) |
+| BUG-13 | Confirmé : un `echoId` appris valait preuve du talent | `T.UnsealedState()` : `confirmed` (IsPlayerSpell vrai, ou écho lu en clair dans la configuration actuelle), `absent` (IsPlayerSpell faux), `possible` (identifiant appris, rien de vérifiable : conseils en orange « talent non vérifiable »), `unknown` ; preuve d'observation effacée au changement de configuration | Tracker, Engine, Situations | U1 à U4 | Si IsPlayerSpell répond faux pour un talent passif pourtant appris, aucun conseil d'échos : à vérifier ce soir (ligne « Courroux descellé » du diagnostic) | Étape 6 |
+| BUG-14 | Confirmé : `ignoreCond` encore présent ; démarrage sans vérifier la situation ; validité non vérifiée au lancement ; pas de notion d'objectif | Paramètre supprimé ; démarrage seulement dans une situation de l'enchaînement ; abandon et validité vérifiés à la réception du lancement (état connu + sceau suivi) ; objectif évalué 0,5 s après la fin : `atteint`, `non atteint`, `non vérifiable` | Engine, Sequence | Q1 à Q4, Q3b | Objectif lu seulement si la cible est lisible | Étapes 4, 8 |
+| F-1 | Confirmé : en mode « touches de mes barres du jeu », Imposition des mains, Éclair lumineux (Urgence) et Épuration affichaient la touche de la barre du jeu, qui vise la cible amie | Ces sorts gardent la touche Divine Flow ; pas de couleur sur les barres du jeu quand une cible amie est sélectionnée ; alerte « Attention, cible amie sélectionnée » | Bar, Situations, Engine | F1 | Réglage « auto-cast sur soi » du jeu non lu | Étape 14 |
+| F-2 | Vérifié : vie, menace et auras inconnues ne produisent plus aucune grande alerte affirmative | — | — | F2 | — | Étape 13 |
+| F-3 | Vérifié : chaque sort du guide et chaque règle est sur la barre de sa situation ; textes du guide mis à jour (Colère divine, Bouclier sacré, Bouclier divin, Imposition des mains, sceaux illisibles) | Guide | F3 | — | — |
+
+### À valider ce soir (dépend du client réel)
+
+1. `IsPlayerSpell(1310735)` pour Courroux descellé appris : « Courroux descellé : état … · IsPlayerSpell … » dans `/sdf diag`.
+2. GUID lisibles dans `UNIT_SPELLCAST_SENT` / `SUCCEEDED` en combat : ligne « Lancements … incertains » du diagnostic.
+3. Temps d'incantation de Colère divine sur Forever (info-bulle) et effet des coups reçus.
+4. Comportement de tes barres du jeu avec une cible amie (réglage d'auto-incantation sur soi).
+
 ## 11. Reproduction
 
 ```
@@ -139,4 +163,4 @@ sh check_globals.sh && python3 check_traductions.py
 SDF_LAYOUT=1 lua5.1 run_tests.lua > /dev/null && python3 render_layout.py
 ```
 
-Paquet installable : `ShadsunDivineFlow-0.5.0-rc.2.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).
+Paquet installable : `ShadsunDivineFlow-0.5.0-rc.3.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).
