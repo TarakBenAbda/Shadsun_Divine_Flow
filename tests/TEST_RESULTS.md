@@ -1,0 +1,50 @@
+# Résultats des scénarios 0.5.0 (généré par tests/run_tests.lua)
+
+Client simulé (tests/wowmock.lua), Lua 5.1. Ces résultats ne remplacent pas la validation en jeu.
+
+PASS 41 · FAIL 0 · SKIPPED 1
+
+| ID | Scénario | État initial | Événements | Attendu | Obtenu | Statut |
+|---|---|---|---|---|---|---|
+| M01 | Portée hors de portée : Jugement écarté | Vindicte, Solo, Sceau d'autorité actif, cible hostile | Jugement hors de portée (IsSpellInRange = 0) | Jugement non conseillé ; écarté « hors de portée » | strike / hors de portée | PASS |
+| M02 | Portée inconnue : conseillé en orange « portée inconnue » | Vindicte, Solo, Autorité active, cible hostile | IsSpellInRange renvoie nil | Jugement conseillé, confiance conditional, « portée inconnue » | judgement conditional | PASS |
+| M03 | Consécration sans ennemi au contact | Vindicte, Plusieurs ennemis, Autorité, Jugement en recharge | Frappe sacrée (sonde de mêlée) hors de portée | Consécration non conseillée, écartée « aucun ennemi au contact » | nil / aucun ennemi au contact | PASS |
+| M04 | Vie inconnue : pas d'« Aucune urgence » | Protection, Urgence, en combat | UnitHealth(player) secret | Rempart conseillé en orange (« vie inconnue ») ; jamais « Aucune urgence » | bulwark conditional Maintenant : /cffff9933Rempart de templier/r | PASS |
+| M05 | Vie inconnue, défensifs en recharge : message « Vie inconnue » | Protection, Urgence, combat, tous les défensifs en recharge | UnitHealth(player) secret | Pas de conseil ; texte « Vie inconnue : surveille ta barre de vie » | /cff9a9a9aVie inconnue : surveille ta barre de vie/r | PASS |
+| M06 | Mana inconnu : Consécration à vérifier | Protection, Tank mono-cible, Fureur active, Jugement en recharge | UnitPower secret | Consécration conseillée en orange (« mana inconnu ») | consecration conditional | PASS |
+| M07 | Recharge estimée en combat | Vindicte, Solo, Autorité, cible hostile, combat | Recharges cachées ; Jugement lancé (succès) | Jugement écarté « en recharge (estimée) » ; 10 s après : conseillé en orange « recharge estimée » | en recharge (estimée) / judgement conditional | PASS |
+| M08 | Recharge inconnue (Jugement rapide, aucune valeur publiée) | Protection, Reprendre l'aggro, combat | Recharges cachées ; Jugement rapide lancé ; Jugement lancé | Jugement rapide reconseillé seulement en orange « recharge inconnue », jamais comme sûr | swift conditional src=none | PASS |
+| M09 | Données apprises effacées quand les sorts changent | Vindicte, recharge du Jugement apprise (8 s) | Nouveau sort appris (Bouclier sacré) puis relecture du grimoire | Recharges apprises effacées, compteur d'effacements = 1 | 8 → nil | PASS |
+| M10 | Migration des réglages 0.4.7 (schéma 1) | Réglages 0.4.7 : position, taille, page, seuils, touches, données apprises | Chargement de la 0.5.0 | Tout est gardé, schéma 2, signature adoptée sans effacer les données apprises | schéma 2, jugement 8 | PASS |
+| M11 | Tentative depuis une barre du jeu (identifiant caché) | Vindicte, combat, identifiant du sort lancé caché | UseAction(slot de la Frappe sacrée), puis SUCCEEDED secret | Lancement attribué à la Frappe sacrée ; recharge suivie | strike=1123.5 | PASS |
+| M12 | Tentative échouée : pas attribuée | Vindicte, combat, identifiant caché | Clic sur Frappe sacrée, UNIT_SPELLCAST_FAILED, puis SUCCEEDED secret | Rien d'attribué à la Frappe sacrée | nil | PASS |
+| M13 | Tentative sans réussite : rien n'est lancé | Vindicte | Tentative seule (clic), aucun SUCCEEDED | Aucune recharge suivie, aucun lancement confirmé | ok | PASS |
+| M14 | « Ensuite » simulé : ouverture au Croisé | Vindicte, Élite / boss, cible élite sans debuff, Sceau du Croisé actif | Évaluation | Maintenant Jugement ; Ensuite Sceau d'autorité (après le Jugement simulé) | judgement → command | PASS |
+| M15 | « Ensuite » simulé : sceau absent | Vindicte, Solo, aucun sceau, cible hostile | Évaluation | Maintenant Sceau d'autorité ; Ensuite Jugement (le sceau simulé le rend possible) | command → judgement | PASS |
+| M16 | Enchaînement Marteau de la justice → Jugement | Vindicte, Contrôle, Autorité, cible humanoïde | Marteau de la justice lancé (succès) | Jugement conseillé, étape « Étourdir puis juger 2/2 », en orange « étourdissement non confirmé » | judgement Étourdir puis juger | PASS |
+| M17 | Enchaînement remis à zéro au changement de cible | Enchaînement Marteau → Jugement en cours | PLAYER_TARGET_CHANGED | Plus d'enchaînement actif (interrompu) | aucun (dernier : Étourdir puis juger, interrupted) | PASS |
+| M18 | Enchaînement en échec si l'étape attendue échoue | Enchaînement Marteau → Jugement en cours | UNIT_SPELLCAST_FAILED du Jugement | Enchaînement « failed » | aucun (dernier : Étourdir puis juger, failed) | PASS |
+| M19 | Enregistreur : démarrage, export, tampon circulaire | Vindicte | /sdf record start, évaluations, 1600 lignes, export, stop | En-tête avec version et sorts connus ; 1500 lignes au plus ; arrêt | lignes 1500 | PASS |
+| M20 | Enregistreur arrêté : rien n'est écrit | Vindicte, enregistreur arrêté | Évaluations | Aucune ligne | 0 | PASS |
+| V01 | Bas niveau sans Sceau d'autorité : Piété | Vindicte niveau bas (Autorité non apprise), Solo, cible hostile | Évaluation | Sceau de piété conseillé comme sceau principal ; Ensuite Jugement | righteousness → judgement | PASS |
+| V02 | Sans Courroux descellé : pas d'échange ni de ligne à surveiller | Vindicte, Autorité active, combat, auras cachées, talent absent | Évaluation | Pas de Sceau de piété conseillé, pas de ligne « Nombre d'échos » | judgement | PASS |
+| V03 | 3 échos confirmés : échange et alerte | Vindicte, Autorité active, Jugement et Frappe en recharge | Écho d'autorité x3 lu en clair | Sceau de piété conseillé (vert), alerte « 3 échos confirmés » | righteousness | PASS |
+| V04 | Échos en mise à jour sans nombre lisible : jamais incrémentés | Vindicte, combat, écho retrouvé (instance 300), nombre caché | 3 événements UNIT_AURA « mise à jour » | Nombre « au moins 1 », pas d'échange conseillé | 1 minimum | PASS |
+| V05 | Libération confirmée par la disparition de l'écho | Vindicte, Autorité, écho suivi (instance 301), talent appris | Piété lancée ; UNIT_AURA retire 301 | « releasing » puis « consumed » ; Sceau d'autorité conseillé ensuite | releasing → consumed / command | PASS |
+| V06 | Libération non observable : vérification manuelle | Vindicte, Autorité, échos d'instance inconnue (nombre caché), combat | Piété lancée | « consumeUnknown » : Autorité conseillée en orange, ligne « Consommation des échos inconnue » | consumeUnknown command conditional | PASS |
+| V07 | Estimation de fin de sceau jamais prolongée | Sceau d'autorité suivi, fin estimée dépassée | Relevé : sceau visible sans fin lisible | Fin estimée inchangée (pas de +30 s) | 1141.1 (maintenant 1142.1) | PASS |
+| V08 | Contrôle contre un boss : pas d'étourdissement | Vindicte, Contrôle, Autorité, cible boss, Jugement bientôt prêt | Évaluation | Marteau de la justice non conseillé ; message « Boss : souvent insensible » | nil | PASS |
+| V09 | Colère divine : groupe jamais déduit d'une cible | Vindicte, Plusieurs ennemis, cible morte-vivante, Jugement et Consécration en recharge | Évaluation | Colère divine en orange (« plusieurs ennemis ») | holyWrath conditional | PASS |
+| P01 | Sans Sceau de fureur : Piété puis Jugement | Protection bas niveau (Fureur non apprise), Tank mono-cible | Évaluation | Sceau de piété conseillé ; ensuite Jugement | righteousness → judgement | PASS |
+| P02 | Menace lisible : tu tanks, pas de provocation | Protection, Reprendre l'aggro, Fureur active | UnitDetailedThreatSituation = tank ; cible de la cible = allié (illisible) | Pas de Jugement de provocation, pas d'alerte d'aggro | judgement Jugement : menace | PASS |
+| P03 | Menace lisible : aggro perdue | Protection, Reprendre l'aggro, Fureur active | Statut de menace 1, la cible frappe un allié | Jugement de provocation conseillé (orange : insensibilité non vérifiable) et alerte rouge | judgement conditional | PASS |
+| P04 | Un autre tank a la cible | Protection, Reprendre l'aggro, groupe | La cible frappe un allié de rôle TANK | Pas de provocation ; message « Un autre tank a la cible » | judgement | PASS |
+| P05 | Menace illisible : provocation à vérifier | Protection, Reprendre l'aggro | Pas d'API de menace ; la cible frappe un allié | Provocation en orange, « menace illisible » | judgement conditional | PASS |
+| P06 | Pas de défensif en double | Protection, Urgence, vie 20 %, combat | Rempart de templier lancé (succès) | Protection divine et Bouclier divin non conseillés ; message « déjà actif » | justice | PASS |
+| P07 | Longanimité suivie quand elle n'est pas lisible | Protection, Urgence, vie 15 %, combat, débuffs illisibles | Bouclier divin lancé, 13 s plus tard | Bouclier divin et Protection divine non conseillés (Longanimité suivie) | nil forbearance=true | PASS |
+| P08 | Imposition des mains et Éclair lumineux toujours sur toi ; Épuration sur toi | Protection, page Urgence, utilitaire | Lecture des macros des boutons | Macros « /cast [@player] » ; Épuration : Maj pour l'allié ciblé | /cast [@player] Imposition des mains / /cast [mod:shift,@target,help,nodead][@player] Épuration | PASS |
+| P09 | Aucun défensif disponible : alerte rouge | Protection, Urgence, vie 20 %, combat | Tous les défensifs en recharge | Pas de conseil ; alerte « Aucun défensif disponible » | nil | PASS |
+| P10 | Spécialisation détectée par les sorts quand les talents sont illisibles | Talents lus 0/0 (comme sur Forever) | Grimoire de Protection (Bouclier sacré, Rempart) | Spécialisation Protection, source « sorts » | sorts | PASS |
+| N01 | Ouverture Vindicte inchangée (élite) | Vindicte, Élite / boss, cible élite | Évaluation sans sceau | Sceau du Croisé conseillé | crusader | PASS |
+| N02 | Ouverture Protection inchangée | Protection, Tank mono-cible, cible élite, Fureur vertueuse | Évaluation sans sceau | Sceau de sagesse conseillé | wisdom | PASS |
+| N03 | Interface en jeu (combat) : en-game validation | Client réel | — | À vérifier en jeu (IN_GAME_VALIDATION.md) | non testable hors jeu | SKIPPED |

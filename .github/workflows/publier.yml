@@ -50,6 +50,7 @@ jobs:
         working-directory: tests
         run: |
           lua5.1 run_tests.lua
+          lua5.1 run_tests_modern.lua
           sh check_globals.sh
           python3 check_traductions.py
       - name: Mise en page (chevauchements, débordements)
