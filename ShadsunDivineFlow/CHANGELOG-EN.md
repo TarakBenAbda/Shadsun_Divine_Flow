@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0-rc.2 – December 2026 (release candidate, to be validated in game)
+- Sequences: bound to their situation, interrupted when the seal, target or threat changes; they never bypass rule conditions any more.
+- Protection: no Judgement under Seal of Fury when another tank holds the target (it would taunt). In Tank pack, Holy Shield first when you are tanking; Consecration in orange when your target is far (other enemies may surround you). Divine Shield in a group: your call (orange).
+- Unsealed Wrath: talent required for any echo advice; an echo vanishing is qualified (consumption confirmed, probable, or expiry), never claiming a hit landed.
+- Unreadable cooldown or usability: the suggestion is never shown as verified.
+- What the game shows wins over what the add-on assumed (Judgement debuffs, stuns, Forbearance, defensives).
+- Centre alerts: emergencies first; a repeated alert gives way to the others.
+- Learned cooldowns kept for each specialisation (dual spec).
+- Recorder: health and mana, threat, target, reasons, alerts appearing and disappearing, rejections; it keeps running with the bar hidden.
+
 ## 0.5.0-rc.1 – December 2026 (release candidate, to be validated in game)
 - Reworked combat engine: every suggestion checks range, cooldown, mana, talent and target state. What cannot be verified is no longer asserted: the suggestion turns orange with the reason ("range unknown", "estimated cooldown", "health unknown"...). Hovering the suggested button shows its goal and the skipped spells.
 - Colours: green = suggested and verified; orange = for you to check or step to watch; blue = next; red = alert; grey = waiting or information unavailable.

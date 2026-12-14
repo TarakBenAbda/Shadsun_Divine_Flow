@@ -24,7 +24,7 @@ G.COMMON = {
     { id = "c_seals", title = "Les sceaux et le Jugement dans WoW Forever", items = {
         { "p", "Un sceau est un effet que tu poses sur toi : tant qu'il est actif, chacun de tes coups d'arme en profite. Tu n'as qu'un seul sceau à la fois ; en lancer un autre remplace le premier. Un sceau dure 30 secondes : surveille son icône dans tes buffs, en haut à droite de l'écran, et remets-le avant qu'il tombe." },
         { "spell", "judgement", "Le Jugement « libère » l'énergie de ton sceau sur la cible : des dégâts instantanés et, selon le sceau, un effet posé sur la cible. Dans Forever, le Jugement ne consomme plus le sceau : tu n'as pas à le relancer après chaque Jugement. Sa recharge est courte ; chaque seconde où il reste prêt sans être lancé, ce sont des dégâts ou de la menace perdus." },
-        { "p", "Les sceaux dont l'effet se lit sur la cible (Croisé, Sagesse) servent surtout en ouverture : on les juge une fois pour poser l'effet, puis on revient au sceau de dégâts ou de tank." },
+        { "p", "Les sceaux dont l'effet se lit sur la cible (Croisé, Sagesse) servent surtout en ouverture : on les juge une fois pour poser l'effet, puis on revient au sceau de dégâts ou de tank. Quand le jeu cache tes buffs, l'add-on ne dit jamais que ton sceau manque : il te demande de le vérifier (orange)." },
     } },
     { id = "c_echo", spec = "ret", title = "Courroux descellé et les échos", items = {
         { "p", "Courroux descellé est le dernier talent de l'arbre Vindicte. Chaque coup d'arme porté sous un sceau en met une copie de côté pendant 15 secondes, jusqu'à 3 copies. Le premier coup porté sous un autre sceau dépense toutes les copies : chacune redonne au sceau stocké sa chance normale de se déclencher." },
@@ -171,8 +171,8 @@ G.SIT.prot_aoe = {
         { "fury", "Sceau de fureur actif." },
         { "consecration", "Consécration sous le groupe : la menace sur tous les ennemis à la fois." },
         { "judgement", "Jugement sur la cible principale." },
-        { "holyWrath", "Colère divine contre des morts-vivants ou des démons." },
-        { "holyShield", "Bouclier sacré pour encaisser les coups de tout le groupe." },
+        { "holyWrath", "Colère divine contre des morts-vivants ou des démons : elle les étourdit 2 secondes (source bêta). Quand plusieurs ennemis te frappent, son incantation peut être gênée (temps d'incantation non vérifié sur Forever) : l'add-on la propose alors en orange, après le Bouclier sacré." },
+        { "holyShield", "Bouclier sacré pour encaisser les coups de tout le groupe ; quand tu encaisses, il passe avant la Consécration. Il n'est pas renouvelé tant qu'il est vu actif." },
         { "hotr", "Marteau du vertueux : il frappe ta cible et les ennemis proches." },
         { "strike", "Frappe sacrée." },
         { "exorcism", "Exorcisme contre un mort-vivant ou un démon." },
@@ -210,8 +210,8 @@ G.SIT.prot_emergency = {
     steps = {
         { "bulwark", "Rempart de templier en premier : il absorbe des dégâts jusqu'à l'équivalent de toute ta vie pendant 8 secondes." },
         { "divProt", "Protection divine si tu n'as pas Longanimité." },
-        { "bubble", "Bouclier divin sous 20 % de vie : immunité, mais il laisse Longanimité ; son effet sur ta menace n'est pas vérifié sur Forever." },
-        { "loh", "Imposition des mains sous 15 %, en dernier recours, toujours sur toi : elle rend toute ta vie mais vide ton mana (20 minutes de recharge sur Forever)." },
+        { "bubble", "Bouclier divin sous 20 % de vie : immunité, mais il laisse Longanimité, et sur Forever il réduirait tes dégâts de 50 % (source bêta) : moins de menace pendant sa durée. En groupe, l'add-on le propose en orange." },
+        { "loh", "Imposition des mains sous 15 %, en dernier recours, toujours sur toi : elle rend toute ta vie mais vide ton mana (20 minutes de recharge sur Forever). Le bouton Divine Flow la lance sur toi ; un bouton de tes barres du jeu viserait ta cible amie si tu en as une." },
         { "justice", "Marteau de la justice pour étourdir l'ennemi qui te frappe." },
         { "flash", "Éclair lumineux sur toi, hors combat, pour remonter vite." },
     },

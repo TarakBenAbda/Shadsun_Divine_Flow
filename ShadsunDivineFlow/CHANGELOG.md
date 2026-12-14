@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## 0.5.0-rc.2 – décembre 2026 (version candidate, à valider en jeu)
+- Enchaînements : liés à leur situation, interrompus si le sceau, la cible ou la menace change ; ils ne contournent plus jamais les conditions des règles.
+- Protection : plus de Jugement sous Sceau de fureur quand un autre tank a la cible (il provoquerait). En Tank pack, Bouclier sacré d'abord quand tu encaisses ; Consécration en orange si ta cible est loin (d'autres ennemis peuvent t'entourer). Bouclier divin en groupe : à décider (orange).
+- Courroux descellé : talent exigé pour tout conseil sur les échos ; la disparition de l'écho est qualifiée (consommation confirmée, probable, ou expiration), sans jamais affirmer qu'un coup a touché.
+- Recharges ou utilisabilité illisibles : le conseil n'est jamais présenté comme vérifié.
+- Ce qui est lu dans le jeu l'emporte sur ce que l'add-on a supposé (debuffs de Jugement, étourdissements, Longanimité, défensifs).
+- Alertes au centre : les urgences passent en premier ; une alerte répétée laisse la place aux autres.
+- Recharges apprises gardées pour chaque spécialisation (double spécialisation).
+- Enregistreur : vie et mana, menace, cible, raisons, alertes qui apparaissent et disparaissent, rejets ; il continue barre masquée.
+
 ## 0.5.0-rc.1 – décembre 2026 (version candidate, à valider en jeu)
 - Moteur de combat revu : chaque conseil vérifie la portée, la recharge, le mana, le talent et l'état de la cible. Ce qui ne peut pas être vérifié n'est plus affirmé : le conseil passe en orange avec la raison (« portée inconnue », « recharge estimée », « vie inconnue »…). Le survol du bouton conseillé montre son objectif et les sorts écartés.
 - Couleurs : vert = conseillé et vérifié ; orange = à vérifier par toi ou étape à surveiller ; bleu = ensuite ; rouge = alerte ; gris = attente ou information indisponible.
