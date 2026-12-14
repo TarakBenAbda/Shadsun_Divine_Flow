@@ -45,6 +45,11 @@ SEQ.DEFS = {
         steps = { "crusader", "judgement", "command" },
         reasons = { "Ouverture : Sceau du Croisé", "Juge le Croisé : debuff sur la cible", "Reviens en Sceau d'autorité" },
         valid = { nil, function(st) return st.seal == "crusader" end, nil },
+        -- Objectif : Jugement du Croisé LU sur la cible / goal: debuff read on target
+        goal = function(st)
+            if st.t.jotcSrc == "read" then return true end
+            if st.t.debuffReadable then return false end
+        end,
         abort = function(st, idx)
             if not hostile(st) then return "cible perdue" end
             if idx == 2 and st.seal and st.seal ~= "crusader" then return "sceau changé" end
@@ -53,6 +58,10 @@ SEQ.DEFS = {
         steps = { "wisdom", "judgement", "fury" },
         reasons = { "Ouverture : Sceau de sagesse", "Juge la Sagesse : debuff sur la cible", "Reviens en Sceau de fureur" },
         valid = { nil, function(st) return st.seal == "wisdom" end, nil },
+        goal = function(st)
+            if st.t.jowSrc == "read" then return true end
+            if st.t.debuffReadable then return false end
+        end,
         abort = function(st, idx)
             if not hostile(st) then return "cible perdue" end
             if idx == 2 and st.seal and st.seal ~= "wisdom" then return "sceau changé" end
@@ -61,6 +70,10 @@ SEQ.DEFS = {
         steps = { "justice", "judgement" },
         reasons = { "Marteau de la justice", "Jugement pendant l'étourdissement (si l'étourdissement a pris)" },
         valid = { nil, function(st) return st.seal == "command" and st.t.stunned end },
+        goal = function(st)
+            if st.t.stunSrc == "read" then return true end
+            if st.t.debuffReadable then return false end
+        end,
         abort = function(st)
             if not hostile(st) then return "cible perdue" end
             if st.seal ~= "command" then return "sceau changé" end
@@ -69,6 +82,10 @@ SEQ.DEFS = {
         steps = { "repentance", "judgement" },
         reasons = { "Repentir", "Jugement pendant le Repentir (si le Repentir a pris)" },
         valid = { nil, function(st) return st.seal == "command" and st.t.stunned end },
+        goal = function(st)
+            if st.t.stunSrc == "read" then return true end
+            if st.t.debuffReadable then return false end
+        end,
         abort = function(st)
             if not hostile(st) then return "cible perdue" end
             if st.seal ~= "command" then return "sceau changé" end
@@ -77,6 +94,12 @@ SEQ.DEFS = {
         steps = { "swift", "judgement" },
         reasons = { "Jugement rapide : réinitialise le Jugement", "Jugement : provocation sous Sceau de fureur" },
         valid = { nil, function(st) return st.seal == "fury" and aggro(st) ~= false end },
+        -- Objectif : la cible revient sur toi / goal: target back on you
+        goal = function(st)
+            local th = st.t.threat or {}
+            if th.tanking == true or st.t.onMe == true then return true end
+            if th.tanking == false or st.t.onMe == false then return false end
+        end,
         abort = function(st)
             if not hostile(st) then return "cible perdue" end
             local th = st.t.threat or {}
@@ -99,6 +122,10 @@ local function finish(state, why)
     local a = SEQ.active
     if not a then return end
     a.state, a.why = state, why
+    -- Enchaînement de lancements terminé ≠ objectif atteint : l'objectif est
+    -- évalué après le délai du serveur (SEQ.CheckGoal).
+    -- Sequence done is not goal reached: goal checked after the server delay.
+    if state == "done" then a.goalPending, a.doneAt = true, GetTime() end
     SEQ.last = a
     SEQ.active = nil
     log("%s : %s%s", SEQ.DEFS[a.id].label, state, why and (" (" .. why .. ")") or "")
@@ -112,6 +139,16 @@ function SEQ.OnCast(key, now)
     if a then
         local def = SEQ.DEFS[a.id]
         if def.steps[a.idx] == key then
+            -- Validité vérifiée à la réception du lancement (état connu le
+            -- plus récent + sceau suivi). / Validity checked on the cast event.
+            local st = SEQ.CurrentState()
+            if st then
+                local why = def.abort and def.abort(st, a.idx)
+                if why or not SEQ.StepValid(def, a.idx, st) then
+                    finish("failed", why or "étape lancée hors conditions")
+                    return
+                end
+            end
             a.steps[a.idx] = "succeeded"
             a.idx, a.at = a.idx + 1, now
             if a.idx > #def.steps then finish("done") else a.steps[a.idx] = "next"; a.state = "awaiting"; log("%s : étape %d/%d", def.label, a.idx, #def.steps) end
@@ -121,9 +158,14 @@ function SEQ.OnCast(key, now)
     -- Démarrage : le premier sort d'une définition de la spécialisation
     -- Start: first spell of a definition for the current spec
     local spec = ns.Engine and ns.Engine.Spec and ns.Engine.Spec() or nil
+    -- Situation affichée au démarrage : l'enchaînement ne démarre que dans
+    -- une de ses situations. / Starts only in one of its flows.
+    local B = ns.Bar
+    local sit = B and B.page and ns.Situations and ns.Situations.Get(B.page)
     for _, id in ipairs(SEQ.ORDER) do
         local def = SEQ.DEFS[id]
-        if def.steps[1] == key and (not def.spec or def.spec == spec) then
+        if def.steps[1] == key and (not def.spec or def.spec == spec)
+            and (not def.flows or (sit and def.flows[sit.id])) then
             if a then finish("interrupted", "autre enchaînement") end
             SEQ.active = { id = id, idx = 2, at = now, state = "awaiting", steps = { "succeeded", "next" } }
             log("%s : démarré", def.label)
@@ -162,6 +204,34 @@ function SEQ.Expected(st, sitId)
     return def.steps[a.idx], def.reasons[a.idx], a.idx, #def.steps, def
 end
 
+-- État le plus récent connu, avec le sceau suivi par les lancements
+-- Latest known state, with the cast-tracked seal
+function SEQ.CurrentState()
+    local last = ns.Bar and ns.Bar.last and ns.Bar.last.st
+    if not last then return nil end
+    local T = ns.Tracker
+    local seal = T and T.seal
+    if not seal then return last end
+    return setmetatable({ seal = seal, simulated = true }, { __index = last })
+end
+
+-- Objectif d'un enchaînement terminé : atteint, non atteint, non vérifiable
+-- Goal of a finished sequence: reached, not reached, not verifiable
+function SEQ.CheckGoal(st)
+    local l = SEQ.last
+    if not (l and l.goalPending) then return end
+    if st.now - (l.doneAt or st.now) < 0.5 then return end
+    l.goalPending = nil
+    local def = SEQ.DEFS[l.id]
+    local v
+    if def.goal then
+        local ok, r = pcall(def.goal, st)
+        if ok then v = r end
+    end
+    l.goal = (v == true) and "atteint" or ((v == false) and "non atteint" or "non vérifiable")
+    if ns.Recorder then ns.Recorder.Log("seq", "%s : objectif %s", def.label, l.goal) end
+end
+
 -- Validité d'une étape dans l'état donné / step validity in a state
 function SEQ.StepValid(def, idx, st)
     local f = def.valid and def.valid[idx]
@@ -186,7 +256,7 @@ function SEQ.Describe()
         return string.format("%s : étape %d/%d (%s)", def.label, a.idx, #def.steps, def.steps[a.idx] or "?")
     end
     local l = SEQ.last
-    if l then return string.format("aucun (dernier : %s, %s)", SEQ.DEFS[l.id].label, l.state) end
+    if l then return string.format("aucun (dernier : %s, %s%s)", SEQ.DEFS[l.id].label, l.state, l.goal and (", objectif " .. l.goal) or "") end
     return "aucun"
 end
 
