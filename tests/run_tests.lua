@@ -2444,16 +2444,21 @@ scenario("Q4", "Enchaînement terminé ≠ objectif atteint",
     "Vindicte, Élite, debuffs de la cible lisibles", "Croisé, Jugement, Autorité lancés ; aucun Jugement du Croisé sur la cible",
     "Enchaînement « done », objectif « non atteint » ; avec le debuff lu : « atteint »", function()
     fresh({ page = 1 })
+    -- rc.4 : l'objectif exige une cible identifiable (même GUID)
+    _G.UnitGUID = function(u) if u == "target" then return "Creature-1" end end
     setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
     buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); clearBuffs(); buff("Sceau d’autorité"); cast(20375)
     M.time = M.time + 1; upd()
     local g1 = sns.Sequence.last and sns.Sequence.last.state == "done" and sns.Sequence.last.goal
     fresh({ page = 1 })
+    -- rc.4 : l'objectif exige une cible identifiable (même GUID)
+    _G.UnitGUID = function(u) if u == "target" then return "Creature-1" end end
     setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
     buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); auras.target.HARMFUL = { { "Jugement du Croisé" } }
     clearBuffs(); buff("Sceau d’autorité"); cast(20375)
     M.time = M.time + 1; upd()
     local g2 = sns.Sequence.last and sns.Sequence.last.goal
+    _G.UnitGUID = nil
     return g1 == "non atteint" and g2 == "atteint", tostring(g1) .. " / " .. tostring(g2)
 end)
 -- Vérifications finales
@@ -2501,6 +2506,143 @@ scenario("F3", "Guide synchronisé avec les règles",
         for _, r in ipairs(s_.rules) do if not slots[r[1]] then bad[#bad + 1] = s_.id .. ":règle " .. r[1] end end
     end
     return #bad == 0, table.concat(bad, ", ")
+end)
+
+-- ----------------------------------------------------- rc.4 (audit n° 4) ----
+section("Scénarios 0.5.0-rc.4")
+local function uncertainCast(key, id)
+    -- Tentative sans GUID puis réussite à identifiant caché : association incertaine
+    sns.Tracker.Attempt(key, "test")
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "gX" .. id, SECRET)
+end
+-- BUG-15 : un lancement incertain n'a que des effets supposés
+scenario("K1", "Sceau lancé sans certitude : pas de sceau suivi",
+    "Vindicte, combat, buffs illisibles, aucun sceau suivi", "Autorité attribuée sans certitude",
+    "Sceau inconnu (orange), pas « suivi » ; enregistreur : « identité incertaine »", function()
+    fresh({ page = 2 }); secretOn()
+    SlashCmdList.SHADSUNDIVINEFLOW("record start")
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); M.combat, M.inFight = true, true
+    refuse("HELPFUL")
+    uncertainCast("command", 20375); upd()
+    local st = sns.Bar.last.st
+    local exp = sns.Recorder.Export()
+    local ok = st.sealState == "unknown" and st.seal == nil and exp:find("identité incertaine", 1, true) ~= nil
+        and exp:find("Lancé (confirmé) : command", 1, true) == nil
+    sns.Recorder.Stop(); M.combat, M.inFight = false, false
+    return ok, tostring(st.sealState) .. " " .. tostring(st.seal)
+end)
+scenario("K2", "Jugement rapide sans certitude : recharge du Jugement inchangée",
+    "Protection, recharges cachées, Jugement lancé (confirmé)", "Jugement rapide attribué sans certitude",
+    "Le Jugement reste en recharge suivie", function()
+    fresh({ page = 7, book = PROT_BOOK, talents = { 0, 31, 5 } }); secretOn()
+    _G.GetSpellCooldown = function() return SECRET, SECRET, 1 end
+    cast(20271)
+    uncertainCast("swift", 1310994)
+    return sns.Tracker.cdStart.judgement ~= nil and sns.Tracker.Remaining("judgement") > 0, tostring(sns.Tracker.cdStart.judgement)
+end)
+scenario("K3", "Défensif lancé sans certitude : ni actif ni Longanimité",
+    "Protection, Urgence, combat, auras illisibles", "Rempart de templier attribué sans certitude",
+    "Aucun défensif actif, pas de Longanimité suivie", function()
+    fresh({ page = 8, book = PROT_BOOK, talents = { 0, 31, 5 } }); secretOn()
+    M.combat, M.inFight = true, true; refuse("HELPFUL"); refuse("HARMFUL")
+    uncertainCast("bulwark", 1311015); upd()
+    local st = sns.Bar.last.st
+    M.combat, M.inFight = false, false
+    return st.defActive == false and st.forbearance == false, tostring(st.defActive) .. " " .. tostring(st.forbearance)
+end)
+scenario("K4", "Étape d'enchaînement lancée sans certitude : pas d'avancée",
+    "Vindicte, Contrôle, Autorité, enchaînement Marteau → Jugement en cours", "Jugement attribué sans certitude",
+    "Enchaînement toujours en attente du Jugement (ni avancé ni terminé)", function()
+    fresh({ page = 4 }); secretOn()
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    cast(853); upd()
+    uncertainCast("judgement", 20271)
+    local a = sns.Sequence.active
+    return a ~= nil and a.idx == 2, sns.Sequence.Describe()
+end)
+scenario("K5", "Enchaînement non démarré par un lancement incertain",
+    "Vindicte, Contrôle", "Marteau de la justice attribué sans certitude", "Aucun enchaînement actif", function()
+    fresh({ page = 4 }); secretOn()
+    setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    uncertainCast("justice", 853)
+    return sns.Sequence.active == nil, sns.Sequence.Describe()
+end)
+-- BUG-16 : sceau inconnu et autre tank
+for _, pg in ipairs({ 5, 6, 7 }) do
+    scenario("T16-" .. pg, "Sceau inconnu et autre tank : pas de Jugement (page " .. pg .. ")",
+        "Protection, combat, buffs illisibles, aucun sceau suivi", "La cible frappe un allié de rôle TANK",
+        "Jugement conseillé ni maintenant ni ensuite (il pourrait provoquer)", function()
+        fresh({ page = pg, book = PROT_BOOK, talents = { 0, 31, 5 }, sv = { opener = "never" } })
+        _G.UnitThreatSituation = function() return 1 end
+        _G.UnitGroupRolesAssigned = function() return "TANK" end
+        setTarget({ hostile = true, hp = 9000, max = 9000 }); unit.targettarget = { exists = true, isPlayer = false }
+        -- Sceau de fureur inutilisable (mana) : la règle de Jugement est atteinte
+        nomana["Sceau de fureur"] = true
+        M.combat, M.inFight = true, true; refuse("HELPFUL"); upd()
+        local ok = sns.Bar.last.st.sealState == "unknown" and nk() ~= "judgement" and nx() ~= "judgement"
+        M.combat, M.inFight = false, false
+        return ok, tostring(nk()) .. " → " .. tostring(nx())
+    end)
+end
+-- BUG-17 : fraîcheur des enchaînements
+scenario("Q5", "Délai dépassé vérifié au lancement",
+    "Vindicte, Contrôle, enchaînement Marteau → Jugement (fenêtre 3 s)", "4 s sans évaluation, puis Jugement lancé",
+    "Enchaînement interrompu, pas « done »", function()
+    fresh({ page = 4 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    cast(853); upd()
+    M.time = M.time + 4; cast(20271)
+    local l = sns.Sequence.last
+    return sns.Sequence.active == nil and l and l.state == "interrupted", tostring(l and l.state)
+end)
+scenario("Q6", "État trop ancien au lancement : objectif non vérifiable",
+    "Vindicte, Élite, ouverture au Croisé", "Dernière évaluation vieille de 3 s quand les étapes sont lancées",
+    "Objectif « non vérifiable » même si le debuff est lu ensuite", function()
+    fresh({ page = 1 })
+    _G.UnitGUID = function(u) if u == "target" then return "Creature-1" end end
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd()
+    M.time = M.time + 3
+    cast(20271); auras.target.HARMFUL = { { "Jugement du Croisé" } }; clearBuffs(); buff("Sceau d’autorité"); cast(20375)
+    M.time = M.time + 1; upd()
+    _G.UnitGUID = nil
+    return sns.Sequence.last and sns.Sequence.last.goal == "non vérifiable", tostring(sns.Sequence.last and sns.Sequence.last.goal)
+end)
+scenario("Q7", "Cible changée avant la vérification de l'objectif",
+    "Vindicte, Élite, ouverture au Croisé terminée", "Nouvelle cible (autre GUID) avant la vérification",
+    "Objectif « non vérifiable »", function()
+    fresh({ page = 1 })
+    local g = "Creature-1"
+    _G.UnitGUID = function(u) if u == "target" then return g end end
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); upd()
+    clearBuffs(); buff("Sceau d’autorité"); cast(20375)
+    g = "Creature-2"; auras.target.HARMFUL = { { "Jugement du Croisé" } }
+    M.time = M.time + 1; upd()
+    _G.UnitGUID = nil
+    return sns.Sequence.last and sns.Sequence.last.goal == "non vérifiable", tostring(sns.Sequence.last and sns.Sequence.last.goal)
+end)
+scenario("Q8", "Vérification de l'objectif trop tardive",
+    "Vindicte, Élite, ouverture au Croisé terminée", "Aucune évaluation pendant 10 s",
+    "Objectif « non vérifiable »", function()
+    fresh({ page = 1 })
+    _G.UnitGUID = function(u) if u == "target" then return "Creature-1" end end
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); upd()
+    clearBuffs(); buff("Sceau d’autorité"); cast(20375); auras.target.HARMFUL = { { "Jugement du Croisé" } }
+    M.time = M.time + 10; upd()
+    _G.UnitGUID = nil
+    return sns.Sequence.last and sns.Sequence.last.goal == "non vérifiable", tostring(sns.Sequence.last and sns.Sequence.last.goal)
+end)
+scenario("Q9", "Identité de la cible indisponible : objectif non vérifiable",
+    "Vindicte, Élite, UnitGUID indisponible", "Ouverture au Croisé terminée, debuff lu",
+    "Objectif « non vérifiable »", function()
+    fresh({ page = 1 })
+    setTarget({ hostile = true, hp = 50000, max = 50000, classif = "elite" })
+    buff("Sceau du Croisé"); cast(21082); upd(); cast(20271); upd()
+    clearBuffs(); buff("Sceau d’autorité"); cast(20375); auras.target.HARMFUL = { { "Jugement du Croisé" } }
+    M.time = M.time + 1; upd()
+    return sns.Sequence.last and sns.Sequence.last.goal == "non vérifiable", tostring(sns.Sequence.last and sns.Sequence.last.goal)
 end)
 
 -- Rapport / report
