@@ -73,7 +73,7 @@ local function sealOn(st, key) return st.seal == key and not (st.sealLeft and st
 -- Back to Command only once echo consumption is seen; else to check.
 local function needCommand(st)
     if sealOn(st, "command") then return false end
-    if st.seal == "righteousness" then
+    if st.seal == "righteousness" and st.unsealed then
         local es = st.echoState
         if es == "releasing" then return false end
         -- Échos encore lus en clair : pas encore consommés / still read: not consumed yet
@@ -86,7 +86,22 @@ end
 -- Fallback main seal (main seal not learned yet)
 local function fallbackRet(st) return not S.Known("command") and not sealOn(st, "righteousness") end
 local function fallbackProt(st) return not S.Known("fury") and not sealOn(st, "righteousness") end
-local function protJudge(st) return st.seal == "fury" or (not S.Known("fury") and st.seal ~= nil) end
+-- Jugement de menace : sous Sceau de fureur il PROVOQUE ; jamais quand un
+-- autre tank a la cible (0.5.0-rc.2). / Under Seal of Fury Judgement taunts:
+-- never when another tank holds the target.
+local function otherTank(st) return st.t and st.t.threat and st.t.threat.otherTank == true end
+local function protJudge(st)
+    if st.seal == "fury" and otherTank(st) then return false end
+    return st.seal == "fury" or (not S.Known("fury") and st.seal ~= nil)
+end
+-- Tu encaisses (menace lisible, ou la cible te frappe) / you are tanking
+local function tanking(st)
+    local t = st.t or {}
+    local th = t.threat or {}
+    if th.tanking == true or th.status == 3 then return true end
+    if t.onMe == true and st.combat then return true end
+    return false
+end
 -- Groupe d'ennemis : jamais déduit d'une seule cible / group never inferred
 local function group(st, base)
     if base ~= nil and not base then return false end
@@ -94,12 +109,13 @@ local function group(st, base)
 end
 
 SIT.helpers = { sealOn = sealOn, openerWanted = openerWanted, crusaderPhase = crusaderPhase, consecOK = consecOK,
-    lowHP = lowHP, aggroLost = aggroLost, needCommand = needCommand }
+    lowHP = lowHP, aggroLost = aggroLost, needCommand = needCommand, tanking = tanking, otherTank = otherTank }
 
 -- Échange de sceaux (Courroux descellé) : seulement 3 échos CONFIRMÉS et le
 -- talent appris. / Seal swap: only with 3 CONFIRMED echoes and the talent.
 local SWAP = { "righteousness", function(st)
-        return st.seal == "command" and (st.echoState == "ready" or (st.echoKnown and st.echo >= 3))
+        -- Talent exigé explicitement (0.5.0-rc.2) / talent explicitly required
+        return st.unsealed and st.seal == "command" and (st.echoState == "ready" or (st.echoKnown and st.echo >= 3))
     end,
     "3 échos confirmés : passe en Piété pour le prochain coup", goal = "Déclencher les échos stockés" }
 local RET_FALLBACK = { "righteousness", fallbackRet, "Sceau de piété : Autorité pas encore apprise", solo = true }
@@ -108,7 +124,7 @@ local PROT_FALLBACK = { "righteousness", fallbackProt, "Sceau de piété : Sceau
 -- Débuff à retirer sur toi : en tête des messages
 -- Debuff to remove on you: first message
 local function dispelAlert(st, out)
-    if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)", big = true, key = "dispel" } end
+    if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)", big = true, key = "dispel", prio = 3 } end
 end
 
 -- Sceau absent ou sur le point de finir / seal missing or about to end
@@ -116,7 +132,7 @@ local function sealAlert(st, out, main)
     if not (st.combat or st.t.hostile) then return end
     if not S.Known(main) then main = "righteousness" end
     if not st.seal then
-        out[#out + 1] = { "Plus de sceau actif : remets %s", icons = { main }, big = true, key = "seal" }
+        out[#out + 1] = { "Plus de sceau actif : remets %s", icons = { main }, big = true, key = "seal", prio = 3 }
     elseif st.seal == main and st.sealLeft and st.sealLeft < 3 then
         if st.sealSrc == "read" then out[#out + 1] = { "%s se termine : remets-le", icons = { main } }
         else out[#out + 1] = { "%s se termine (durée estimée) : remets-le", icons = { main } } end
@@ -128,19 +144,28 @@ end
 local function retAlerts(st, out)
     dispelAlert(st, out)
     local es = st.echoState
+    -- Rien sur les échos sans le talent (état résiduel ignoré)
+    -- Nothing about echoes without the talent (stale state ignored)
+    if not st.unsealed then sealAlert(st, out, "command"); return end
     if st.seal == "command" and (es == "ready" or (st.echoKnown and st.echo >= 3)) then
-        out[#out + 1] = { "3 échos confirmés : passe en Sceau de piété", big = true, key = "swap" }
+        out[#out + 1] = { "3 échos confirmés : passe en Sceau de piété", big = true, key = "swap", prio = 4 }
     end
     sealAlert(st, out, "command")
-    -- Lignes « à surveiller » (orange) quand le jeu cache l'information
-    -- Watch lines (orange) when the client hides the information
+    -- Lignes « à surveiller » (orange) quand le jeu cache l'information.
+    -- La disparition de l'écho ne prouve pas qu'un coup a touché : trois
+    -- messages distincts (consommation confirmée, probable, expiration).
+    -- Watch lines; an echo vanishing does not prove a hit landed.
     if st.seal == "righteousness" and (es == "releasing" or (st.echoKnown and st.echo > 0)) then
         out[#out + 1] = { "Attends ton prochain coup réussi, puis %s", watch = "command", icons = { "command" } }
     elseif st.seal == "righteousness" and es == "consumed" then
-        out[#out + 1] = { "Consommation des échos confirmée : reviens en %s", icons = { "command" }, big = true, key = "consumed" }
+        out[#out + 1] = { "Consommation des échos confirmée : reviens en %s", icons = { "command" }, big = true, key = "consumed", prio = 4 }
+    elseif st.seal == "righteousness" and es == "consumedAssumed" then
+        out[#out + 1] = { "Échos disparus (consommation probable) : reviens en %s", icons = { "command" }, big = true, key = "consumed", prio = 4 }
+    elseif st.seal == "righteousness" and es == "expired" then
+        out[#out + 1] = { "Échos expirés : reviens en %s", icons = { "command" }, big = true, key = "consumed", prio = 4 }
     elseif st.seal == "righteousness" and es == "consumeUnknown" then
         out[#out + 1] = { "Consommation des échos inconnue : vérifie visuellement, puis %s", watch = "command", icons = { "command" } }
-    elseif st.seal == "command" and st.unsealed and st.combat and (es == "unknown" or (es == "building" and not st.echoKnown)) then
+    elseif st.seal == "command" and st.combat and (es == "unknown" or (es == "building" and not st.echoKnown)) then
         out[#out + 1] = { "Nombre d'échos indisponible : vérifie ton buff ; à 3, appuie sur %s", watch = "righteousness", icons = { "righteousness" } }
     end
 end
@@ -148,10 +173,10 @@ end
 local function protAlerts(st, out)
     dispelAlert(st, out)
     if S.Known("rf") and not st.rf and (st.combat or st.t.hostile) then
-        out[#out + 1] = { "Fureur vertueuse absente : pas de menace bonus", big = true, key = "rf" }
+        out[#out + 1] = { "Fureur vertueuse absente : pas de menace bonus", big = true, key = "rf", prio = 3 }
     end
     if lowHP(st) == true and st.combat then
-        out[#out + 1] = { "Vie basse : barre Urgence (Rempart de templier)", big = true, key = "low" }
+        out[#out + 1] = { "Vie basse : barre Urgence (Rempart de templier)", big = true, key = "low", prio = 1 }
     end
     sealAlert(st, out, "fury")
 end
@@ -275,9 +300,17 @@ SIT.LIST = {
         rules = {
             { "fury", function(st) return not sealOn(st, "fury") end, "Sceau de fureur pour tanker", solo = true, goal = "Menace et absorption" },
             PROT_FALLBACK,
+            -- Priorité défensive : tu encaisses (menace lisible ou la cible te
+            -- frappe) → Bouclier sacré avant la menace de zone.
+            -- Defensive priority when you are tanking.
+            { "holyShield", function(st) return tanking(st) and not st.holyShield end, "Tu encaisses : Bouclier sacré d'abord", goal = "Encaisser" },
             { "consecration", consecOK, "Consécration sous le groupe", goal = "Menace de zone" },
             { "judgement", protJudge, "Jugement : menace", goal = "Menace" },
-            { "holyWrath", function(st) return group(st, st.t.holy) end, "Morts-vivants ou démons : Colère divine", goal = "Menace de zone" },
+            { "holyWrath", function(st)
+                if not (st.t.holy and st.combat) then return false end
+                if tanking(st) then return "maybe", "plusieurs morts-vivants ou démons te frappent ?" end
+                return group(st, true)
+            end, "Morts-vivants ou démons : Colère divine", goal = "Menace de zone" },
             { "holyShield", nil, "Bouclier sacré : garde-le actif", goal = "Blocage" },
             { "hotr", nil, "Marteau du vertueux : cible et ennemis proches", goal = "Menace de zone" },
             { "strike", nil, "Frappe sacrée", goal = "Menace" },
@@ -313,7 +346,7 @@ SIT.LIST = {
         },
         alerts = function(st, out)
             local lost, note = aggroLost(st)
-            if lost == true then out[#out + 1] = { "La cible frappe un allié : reprends-la", big = true, key = "aggro" }
+            if lost == true then out[#out + 1] = { "La cible frappe un allié : reprends-la", big = true, key = "aggro", prio = 2 }
             elseif lost == "maybe" then out[#out + 1] = { "La cible frappe peut-être un allié : vérifie sa cible" } end
             if st.t.threat and st.t.threat.otherTank then out[#out + 1] = { "Un autre tank a la cible : laisse-la" } end
             protAlerts(st, out)
@@ -336,6 +369,9 @@ SIT.LIST = {
                 if st.defActive or st.forbearance then return false end
                 local low, note = hpBelow(st, 20)
                 if low and st.src.forbearance == "unknown" then return "maybe", "Longanimité illisible" end
+                -- En groupe, tu tanks pour les autres : effet sur la menace non
+                -- vérifié sur Forever → à décider par toi.
+                if low and st.group then return "maybe", "en groupe : la cible peut quitter ton personnage (non vérifié)" end
                 return low, note
             end, "Bouclier divin (applique Longanimité)", solo = true, goal = "Survivre" },
             { "loh", function(st) return hpBelow(st, 15) end, "Dernier recours : Imposition des mains sur toi", solo = true, goal = "Survivre" },
@@ -350,7 +386,7 @@ SIT.LIST = {
         alerts = function(st, out, now)
             if not st.hpKnown then out[#out + 1] = { "Vie cachée par le jeu : surveille ta barre de vie" } end
             if not now and lowHP(st) == true and st.combat then
-                out[#out + 1] = { "Aucun défensif disponible : recule, potion ou demande un soin", big = true, key = "nodef" }
+                out[#out + 1] = { "Aucun défensif disponible : recule, potion ou demande un soin", big = true, key = "nodef", prio = 1 }
             end
             if now and now.key == "bubble" then
                 out[#out + 1] = { "Bouclier divin : effet sur ta menace non vérifié sur Forever ; reprends la cible ensuite" }
