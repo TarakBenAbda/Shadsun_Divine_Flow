@@ -912,8 +912,18 @@ end
 -- bouton de barre du jeu qui contient le même sort (mode « barres du jeu »).
 -- Key shown on a button: custom, or the one of your game-bar button holding
 -- the same spell ("game bars" mode).
+-- Sorts qui doivent viser le joueur (Urgence : Imposition des mains, Éclair
+-- lumineux ; Épuration) : la macro Divine Flow le garantit, pas un bouton de
+-- barre du jeu (il vise la cible amie sélectionnée). Leur touche reste celle
+-- de Divine Flow (0.5.0-rc.3). / Self-only spells keep the Divine Flow key.
+function B.SelfOnly(key, isUtil)
+    if key == "cleanse" then return true end
+    local sit = SIT.Get(B.page)
+    return (not isUtil) and sit and sit.selfCast and sit.selfCast[key] and true or false
+end
+
 function B.KeyLabel(b)
-    if ns.db.keyMode == "game" and b.spellKey and ns.GameBars then
+    if ns.db.keyMode == "game" and b.spellKey and ns.GameBars and not B.SelfOnly(b.spellKey, b.isUtil) then
         return ns.GameBars.KeyOf(b.spellKey) or ""
     end
     return U.ShortKey(keyFor(b))
@@ -1156,13 +1166,15 @@ function B.NowColor(now)
     return GREEN
 end
 
-local function paintGameBars(now, nxt, watch, need, pulse)
+local function paintGameBars(now, nxt, watch, need, pulse, st)
     if not ns.GameBars then return end
     local colors = {}
-    for k in pairs(need or {}) do colors[k] = { RED[1], RED[2], RED[3], pulse } end
+    -- Cible amie : aucune couleur sur les sorts personnels des barres du jeu
+    local function allowed(k) return not (st and st.friendlyTarget and B.SelfOnly(k)) end
+    for k in pairs(need or {}) do if allowed(k) then colors[k] = { RED[1], RED[2], RED[3], pulse } end end
     if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
-    if nxt and ns.db.showNext then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
-    if now then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse } end
+    if nxt and ns.db.showNext and allowed(nxt[1]) then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
+    if now and allowed(now[1]) then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse } end
     local okG, errG = pcall(ns.GameBars.Paint, colors)
     if not okG then ns.Diag.Error("barres du jeu", errG) end
 end
@@ -1198,7 +1210,7 @@ function B.Update()
     if not visible then
         local watchH
         for _, a in ipairs(alerts) do if a.watch then watchH = a; break end end
-        paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse)
+        paintGameBars(now, nxt, watchH, E.UtilityNeeds(B.spec, st), pulse, st)
         for _, a in ipairs(alerts) do
             if a.big and B.CanShowBig(a.key or a[1]) then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
         end
@@ -1321,7 +1333,7 @@ function B.Update()
         end
     end
     -- Mêmes couleurs sur les barres d'action du jeu / same colours on the game bars
-    paintGameBars(now, nxt, watch, need, pulse)
+    paintGameBars(now, nxt, watch, need, pulse, st)
     if ns.Hud then
         local okH, errH = pcall(ns.Hud.Update, st, now, watch)
         if not okH then ns.Diag.Error("guidage au centre", errH) end

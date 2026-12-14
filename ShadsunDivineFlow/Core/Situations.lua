@@ -68,11 +68,27 @@ end
 -- Sceau actif et pas sur le point de finir (moins de 3 s : à remettre)
 -- Seal active and not about to expire (under 3 s: refresh it)
 local function sealOn(st, key) return st.seal == key and not (st.sealLeft and st.sealLeft < 3) end
+-- 0.5.0-rc.3 : un sceau illisible n'est jamais traité comme absent.
+-- needSeal : vrai si le sceau manque (absence confirmée ou fin proche),
+-- "maybe" si l'état du sceau est inconnu. hasSeal : un sceau est-il actif ?
+-- An unreadable seal is never treated as missing.
+local SEAL_UNKNOWN = "sceau illisible : vérifie ton buff"
+local function needSeal(st, key)
+    if sealOn(st, key) then return false end
+    if st.sealState == "unknown" then return "maybe", SEAL_UNKNOWN end
+    return true
+end
+local function hasSeal(st)
+    if st.seal then return true end
+    if st.sealState == "unknown" then return "maybe", SEAL_UNKNOWN end
+    return false
+end
 -- Retour en Autorité : seulement quand la consommation des échos est vue ;
 -- consommation non observable → à vérifier par le joueur.
 -- Back to Command only once echo consumption is seen; else to check.
 local function needCommand(st)
     if sealOn(st, "command") then return false end
+    if st.sealState == "unknown" then return "maybe", SEAL_UNKNOWN end
     if st.seal == "righteousness" and st.unsealed then
         local es = st.echoState
         if es == "releasing" then return false end
@@ -84,15 +100,18 @@ local function needCommand(st)
 end
 -- Sceau principal de secours (sort principal pas encore appris)
 -- Fallback main seal (main seal not learned yet)
-local function fallbackRet(st) return not S.Known("command") and not sealOn(st, "righteousness") end
-local function fallbackProt(st) return not S.Known("fury") and not sealOn(st, "righteousness") end
+local function fallbackRet(st) if S.Known("command") then return false end return needSeal(st, "righteousness") end
+local function fallbackProt(st) if S.Known("fury") then return false end return needSeal(st, "righteousness") end
 -- Jugement de menace : sous Sceau de fureur il PROVOQUE ; jamais quand un
 -- autre tank a la cible (0.5.0-rc.2). / Under Seal of Fury Judgement taunts:
 -- never when another tank holds the target.
 local function otherTank(st) return st.t and st.t.threat and st.t.threat.otherTank == true end
 local function protJudge(st)
     if st.seal == "fury" and otherTank(st) then return false end
-    return st.seal == "fury" or (not S.Known("fury") and st.seal ~= nil)
+    if st.seal == "fury" then return true end
+    if not S.Known("fury") then return hasSeal(st) end
+    if st.sealState == "unknown" then return "maybe", SEAL_UNKNOWN end
+    return false
 end
 -- Tu encaisses (menace lisible, ou la cible te frappe) / you are tanking
 local function tanking(st)
@@ -115,7 +134,9 @@ SIT.helpers = { sealOn = sealOn, openerWanted = openerWanted, crusaderPhase = cr
 -- talent appris. / Seal swap: only with 3 CONFIRMED echoes and the talent.
 local SWAP = { "righteousness", function(st)
         -- Talent exigé explicitement (0.5.0-rc.2) / talent explicitly required
-        return st.unsealed and st.seal == "command" and (st.echoState == "ready" or (st.echoKnown and st.echo >= 3))
+        local ok = st.unsealed and st.seal == "command" and (st.echoState == "ready" or (st.echoKnown and st.echo >= 3))
+        if ok and st.unsealedState == "possible" then return "maybe", "talent non vérifiable" end
+        return ok
     end,
     "3 échos confirmés : passe en Piété pour le prochain coup", goal = "Déclencher les échos stockés" }
 local RET_FALLBACK = { "righteousness", fallbackRet, "Sceau de piété : Autorité pas encore apprise", solo = true }
@@ -123,15 +144,22 @@ local PROT_FALLBACK = { "righteousness", fallbackProt, "Sceau de piété : Sceau
 
 -- Débuff à retirer sur toi : en tête des messages
 -- Debuff to remove on you: first message
+local FRIEND = "Attention, cible amie sélectionnée : utilise le bouton Divine Flow (tes barres du jeu lanceraient le sort sur elle)"
 local function dispelAlert(st, out)
     if st.dispel then out[#out + 1] = { "Débuff à retirer sur toi : Épuration (barre utilitaire)", big = true, key = "dispel", prio = 3 } end
+    if st.dispel and st.friendlyTarget then out[#out + 1] = { FRIEND } end
 end
 
 -- Sceau absent ou sur le point de finir / seal missing or about to end
 local function sealAlert(st, out, main)
     if not (st.combat or st.t.hostile) then return end
     if not S.Known(main) then main = "righteousness" end
-    if not st.seal then
+    if st.sealState == "unknown" and st.sealProbablyExpired then
+        -- Estimation seulement : formulé comme probable, jamais affirmé
+        out[#out + 1] = { "Sceau probablement expiré (durée estimée) : remets %s", icons = { main }, big = true, key = "seal", prio = 3 }
+    elseif st.sealState == "unknown" then
+        out[#out + 1] = { "Sceau illisible : vérifie que %s est actif", icons = { main } }
+    elseif not st.seal then
         out[#out + 1] = { "Plus de sceau actif : remets %s", icons = { main }, big = true, key = "seal", prio = 3 }
     elseif st.seal == main and st.sealLeft and st.sealLeft < 3 then
         if st.sealSrc == "read" then out[#out + 1] = { "%s se termine : remets-le", icons = { main } }
@@ -148,7 +176,7 @@ local function retAlerts(st, out)
     -- Nothing about echoes without the talent (stale state ignored)
     if not st.unsealed then sealAlert(st, out, "command"); return end
     if st.seal == "command" and (es == "ready" or (st.echoKnown and st.echo >= 3)) then
-        out[#out + 1] = { "3 échos confirmés : passe en Sceau de piété", big = true, key = "swap", prio = 4 }
+        out[#out + 1] = { "3 échos confirmés : passe en Sceau de piété", big = st.unsealedState == "confirmed", key = "swap", prio = 4 }
     end
     sealAlert(st, out, "command")
     -- Lignes « à surveiller » (orange) quand le jeu cache l'information.
@@ -166,14 +194,24 @@ local function retAlerts(st, out)
     elseif st.seal == "righteousness" and es == "consumeUnknown" then
         out[#out + 1] = { "Consommation des échos inconnue : vérifie visuellement, puis %s", watch = "command", icons = { "command" } }
     elseif st.seal == "command" and st.combat and (es == "unknown" or (es == "building" and not st.echoKnown)) then
-        out[#out + 1] = { "Nombre d'échos indisponible : vérifie ton buff ; à 3, appuie sur %s", watch = "righteousness", icons = { "righteousness" } }
+        if st.unsealedState == "possible" then
+            out[#out + 1] = { "Nombre d'échos indisponible (talent non vérifiable) : vérifie ton buff ; à 3, appuie sur %s", watch = "righteousness", icons = { "righteousness" } }
+        else
+            out[#out + 1] = { "Nombre d'échos indisponible : vérifie ton buff ; à 3, appuie sur %s", watch = "righteousness", icons = { "righteousness" } }
+        end
     end
 end
 
 local function protAlerts(st, out)
     dispelAlert(st, out)
     if S.Known("rf") and not st.rf and (st.combat or st.t.hostile) then
-        out[#out + 1] = { "Fureur vertueuse absente : pas de menace bonus", big = true, key = "rf", prio = 3 }
+        if st.rfState == "absent" then
+            out[#out + 1] = { "Fureur vertueuse absente : pas de menace bonus", big = true, key = "rf", prio = 3 }
+        elseif st.rfState == "unknown" then
+            out[#out + 1] = { "Fureur vertueuse illisible : vérifie ton buff" }
+        else
+            out[#out + 1] = { "Fureur vertueuse absente à la dernière lecture : vérifie ton buff" }
+        end
     end
     if lowHP(st) == true and st.combat then
         out[#out + 1] = { "Vie basse : barre Urgence (Rempart de templier)", big = true, key = "low", prio = 1 }
@@ -202,7 +240,7 @@ SIT.LIST = {
             { "judgement", function(st) return crusaderPhase(st) and st.seal == "crusader" end, "Juge le Croisé : la cible prend plus de dégâts sacrés", goal = "Debuff du Croisé sur la cible" },
             { "command", function(st) if crusaderPhase(st) then return false end return needCommand(st) end, "Remets le Sceau d'autorité", solo = true, goal = "Sceau principal actif" },
             RET_FALLBACK,
-            { "judgement", function(st) return st.seal ~= nil and not crusaderPhase(st) end, "Jugement dès qu'il est prêt", goal = "Dégâts" },
+            { "judgement", function(st) if crusaderPhase(st) then return false end return hasSeal(st) end, "Jugement dès qu'il est prêt", goal = "Dégâts" },
             { "wrath", execute, "Cible sous 20 % : Marteau de courroux", goal = "Achever" },
             { "strike", nil, "Frappe sacrée dès qu'elle est prête", goal = "Dégâts" },
             SWAP,
@@ -218,7 +256,7 @@ SIT.LIST = {
         rules = {
             { "command", needCommand, "Remets le Sceau d'autorité", solo = true, goal = "Sceau principal actif" },
             RET_FALLBACK,
-            { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt", goal = "Dégâts" },
+            { "judgement", hasSeal, "Jugement dès qu'il est prêt", goal = "Dégâts" },
             { "wrath", execute, "Cible sous 20 % : Marteau de courroux", goal = "Achever" },
             { "strike", nil, "Frappe sacrée dès qu'elle est prête", goal = "Dégâts" },
             SWAP,
@@ -234,7 +272,7 @@ SIT.LIST = {
         rules = {
             { "command", needCommand, "Remets le Sceau d'autorité", solo = true, goal = "Sceau principal actif" },
             RET_FALLBACK,
-            { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt", goal = "Dégâts" },
+            { "judgement", hasSeal, "Jugement dès qu'il est prêt", goal = "Dégâts" },
             { "consecration", consecOK, "Consécration sous le groupe", goal = "Dégâts de zone" },
             { "holyWrath", function(st) return group(st, st.t.holy) end, "Morts-vivants ou démons regroupés : Colère divine", goal = "Dégâts de zone" },
             { "wrath", execute, "Cible sous 20 % : Marteau de courroux", goal = "Achever" },
@@ -263,7 +301,7 @@ SIT.LIST = {
                 "Étourdis, puis juge", goal = "Préparer le Jugement", unverified = "si la cible n'est pas insensible" },
             { "repentance", function(st) return st.seal == "command" and not st.t.stunned and st.judgementSoon and st.t.humanoid and not st.t.boss end,
                 "Repentir (humanoïde), puis juge", goal = "Préparer le Jugement", unverified = "si la cible n'est pas insensible" },
-            { "judgement", function(st) return st.seal ~= nil end, "Jugement dès qu'il est prêt", goal = "Dégâts" },
+            { "judgement", hasSeal, "Jugement dès qu'il est prêt", goal = "Dégâts" },
             { "wrath", execute, "Cible sous 20 % : Marteau de courroux", goal = "Achever" },
             { "strike", nil, "Frappe sacrée dès qu'elle est prête", goal = "Dégâts" },
             SWAP,
@@ -282,11 +320,11 @@ SIT.LIST = {
         rules = {
             { "wisdom", function(st) return wisdomPhase(st) and st.seal ~= "wisdom" and st.seal ~= "crusader" end, "Ouverture : Sceau de sagesse pour le debuff du premier Jugement", goal = "Debuff de Sagesse" },
             { "judgement", function(st) return wisdomPhase(st) and (st.seal == "wisdom" or st.seal == "crusader") end, "Juge la Sagesse : debuff posé, menace d'ouverture", goal = "Debuff de Sagesse" },
-            { "fury", function(st) return not wisdomPhase(st) and not sealOn(st, "fury") end, "Sceau de fureur pour tanker", solo = true, goal = "Menace et absorption" },
+            { "fury", function(st) if wisdomPhase(st) then return false end return needSeal(st, "fury") end, "Sceau de fureur pour tanker", solo = true, goal = "Menace et absorption" },
             PROT_FALLBACK,
             { "judgement", protJudge, "Jugement : menace", goal = "Menace" },
             { "consecration", consecOK, "Consécration si le mana le permet", goal = "Menace" },
-            { "holyShield", nil, "Bouclier sacré : garde-le actif", goal = "Blocage" },
+            { "holyShield", function(st) return not st.holyShieldRead end, "Bouclier sacré : garde-le actif", goal = "Blocage" },
             { "strike", nil, "Frappe sacrée dès qu'elle est prête", goal = "Menace" },
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme", goal = "Menace" },
             { "wrath", execute, "Cible sous 20 % : Marteau de courroux", goal = "Achever" },
@@ -298,20 +336,22 @@ SIT.LIST = {
         desc = "Plusieurs ennemis. Sceau de fureur, Consécration en tête tant que le mana le permet, Jugement, Bouclier sacré ; Colère divine contre les morts-vivants et les démons. Pas de Marteau de courroux.",
         slots = { "fury", "judgement", "consecration", "holyWrath", "holyShield", "hotr", "strike", "exorcism", "righteousness" },
         rules = {
-            { "fury", function(st) return not sealOn(st, "fury") end, "Sceau de fureur pour tanker", solo = true, goal = "Menace et absorption" },
+            { "fury", function(st) return needSeal(st, "fury") end, "Sceau de fureur pour tanker", solo = true, goal = "Menace et absorption" },
             PROT_FALLBACK,
             -- Priorité défensive : tu encaisses (menace lisible ou la cible te
             -- frappe) → Bouclier sacré avant la menace de zone.
             -- Defensive priority when you are tanking.
-            { "holyShield", function(st) return tanking(st) and not st.holyShield end, "Tu encaisses : Bouclier sacré d'abord", goal = "Encaisser" },
+            { "holyShield", function(st) return tanking(st) and not st.holyShield and not st.holyShieldTracked end, "Tu encaisses : Bouclier sacré d'abord", goal = "Encaisser" },
             { "consecration", consecOK, "Consécration sous le groupe", goal = "Menace de zone" },
             { "judgement", protJudge, "Jugement : menace", goal = "Menace" },
             { "holyWrath", function(st)
                 if not (st.t.holy and st.combat) then return false end
-                if tanking(st) then return "maybe", "plusieurs morts-vivants ou démons te frappent ?" end
+                -- Sous les coups, son incantation peut être retardée ou gênée
+                -- (temps d'incantation non vérifié sur Forever) : à décider.
+                if tanking(st) then return "maybe", "incantation sous les coups : temps d'incantation non vérifié sur Forever" end
                 return group(st, true)
             end, "Morts-vivants ou démons : Colère divine", goal = "Menace de zone" },
-            { "holyShield", nil, "Bouclier sacré : garde-le actif", goal = "Blocage" },
+            { "holyShield", function(st) return not st.holyShieldRead end, "Bouclier sacré : garde-le actif", goal = "Blocage" },
             { "hotr", nil, "Marteau du vertueux : cible et ennemis proches", goal = "Menace de zone" },
             { "strike", nil, "Frappe sacrée", goal = "Menace" },
             { "exorcism", function(st) return st.t.holy end, "Mort-vivant ou démon : Exorcisme", goal = "Menace" },
@@ -326,7 +366,7 @@ SIT.LIST = {
         desc = "Un ennemi frappe un allié. Sous Sceau de fureur, le Jugement le force à t'attaquer quelques secondes ; Jugement rapide réinitialise le Jugement en secours. Si un autre tank a la cible, laisse-la.",
         slots = { "fury", "judgement", "swift", "strike", "consecration", "justice", "bubble", "bop", "righteousness" },
         rules = {
-            { "fury", function(st) return not sealOn(st, "fury") end, "Sceau de fureur : ton Jugement devient une provocation", solo = true, goal = "Provocation possible" },
+            { "fury", function(st) return needSeal(st, "fury") end, "Sceau de fureur : ton Jugement devient une provocation", solo = true, goal = "Provocation possible" },
             { "judgement", function(st)
                 if st.seal ~= "fury" then return false end
                 return aggroLost(st)
@@ -392,6 +432,11 @@ SIT.LIST = {
                 out[#out + 1] = { "Bouclier divin : effet sur ta menace non vérifié sur Forever ; reprends la cible ensuite" }
             end
             if st.defActive then out[#out + 1] = { "Un défensif est déjà actif : pas de doublon" } end
+            -- Sort personnel conseillé avec une cible amie : la macro Divine
+            -- Flow vise toi, pas forcément tes barres du jeu.
+            if now and (now.key == "loh" or now.key == "flash") and st.friendlyTarget then
+                out[#out + 1] = { FRIEND, prio = 2 }
+            end
             protAlerts(st, out)
         end,
     },
