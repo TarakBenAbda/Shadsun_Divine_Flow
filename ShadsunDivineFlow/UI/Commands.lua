@@ -16,6 +16,7 @@ local function help()
     print(TR("  /sdf lock : verrouiller / déverrouiller la barre"))
     print(TR("  /sdf reset : replacer la barre (taille d'origine)"))
     print(TR("  /sdf diag : rapport de diagnostic à copier"))
+    print(TR("  /sdf record start|stop|export|clear|status : enregistreur de combat"))
     print(TR("  /sdf minimap on|off : bouton de la minicarte"))
     print(TR("  /sdf lang auto|fr|en : langue de l'add-on (après rechargement)"))
 end
@@ -43,6 +44,13 @@ SlashCmdList.SHADSUNDIVINEFLOW = function(msg)
         if ns.Bar.ResetPosition() then U.Print(TR("Barre replacée en bas au centre, taille d'origine.")) else U.Print(TR("Impossible en combat.")) end
     elseif cmd == "diag" or cmd == "status" then
         ns.UI.ShowReport()
+    elseif cmd == "record" then
+        local R = ns.Recorder
+        if rest == "start" then R.Start(); U.Print(TR("Enregistrement démarré : %s", R.Status()))
+        elseif rest == "stop" then R.Stop(); U.Print(TR("Enregistrement arrêté : %s", R.Status()))
+        elseif rest == "export" then ns.UI.ShowReport("record")
+        elseif rest == "clear" then R.Clear(); U.Print(TR("Enregistrement effacé."))
+        else U.Print(TR("Enregistrement : %s", R.Status())) end
     elseif cmd == "minimap" then
         if rest == "on" then ns.db.minimap.hide = false elseif rest == "off" then ns.db.minimap.hide = true end
         ns.Minimap.Apply()

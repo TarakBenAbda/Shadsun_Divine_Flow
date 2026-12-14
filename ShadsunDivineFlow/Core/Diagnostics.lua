@@ -35,6 +35,7 @@ function D.Error(where, err)
         U.Print(ns.T("une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."))
     end
     D.Log("ERREUR " .. where .. " : " .. tostring(err))
+    if ns.Recorder and ns.Recorder.Log then pcall(ns.Recorder.Log, "erreur", "%s : %s", tostring(where), tostring(err)) end
 end
 
 local function sortedKeys(t)
@@ -128,19 +129,42 @@ function D.Report()
         table.sort(da)
         add("Méthodes Épuration : " .. (#da > 0 and table.concat(da, " · ") or "aucune réponse"))
         add("Échos pendant les combats : " .. (#T.echoLog > 0 and table.concat(T.echoLog, ", ") or "aucun changement"))
-        add("Échos d'autorité : " .. tostring(T.echo.count) .. " · source " .. tostring(T.echo.source) .. " · instance "
+        add("Échos d'autorité : " .. tostring(T.echo.count) .. " · fiabilité " .. tostring(T.echo.conf) .. " · état " .. tostring(T.EchoState(nil, seal)) .. " · source " .. tostring(T.echo.source) .. " · instance "
             .. tostring(T.echo.inst) .. " · identifiant appris " .. tostring(l.echoId) .. " · nom " .. tostring(l.echoName))
         local parts = {}
         for _, k in ipairs(sortedKeys(l.cd or {})) do parts[#parts + 1] = k .. "=" .. tostring(l.cd[k]) end
-        add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune"))
+        add("Recharges apprises : " .. (#parts > 0 and table.concat(parts, " · ") or "aucune") .. " · effacements (talents changés) " .. tostring(T.invalidated or 0))
+        local cs = T.castStats
+        add(string.format("Lancements : tentatives %d · réussis %d · échecs %d · identifiant caché %d (dont %d retrouvés par la tentative)",
+            cs.attempts, cs.success, cs.failed, cs.secretIds, cs.fromAttempt))
+        add("Longanimité suivie : " .. tostring(T.Forbearance()) .. " · enchaînement : " .. (ns.Sequence and ns.Sequence.Describe() or "?"))
+        local prov = {}
+        for _, k in ipairs({ "judgement", "strike", "consecration", "holyShield", "swift", "bulwark", "bubble", "divProt", "loh" }) do
+            if ns.Spells.Known(k) then
+                local d, src = T.CdDuration(k)
+                prov[#prov + 1] = string.format("%s %s s (%s)", k, tostring(d), src)
+            end
+        end
+        add("Recharges de secours : " .. (#prov > 0 and table.concat(prov, " · ") or "aucune"))
     end
     local last = B.last
     if last then
         local st = last.st
-        add(string.format("Dernier état : vie %.0f %% · mana %.0f %% · sceau %s · échos %d%s · cible %s (vie %.0f %%, élite/longue %s, Croisé %s)",
-            st.hp, st.mana, tostring(st.seal), st.echo or 0, " (" .. tostring(st.echoSource) .. ")", tostring(st.t.hostile),
-            st.t.hp or 0, tostring(st.t.long), tostring(st.t.jotc)))
-        add("Conseil : maintenant " .. tostring(last.now and last.now[1]) .. " · ensuite " .. tostring(last.next and last.next[1]))
+        local function p(v) return v and string.format("%.0f %%", v) or "inconnue" end
+        add(string.format("Dernier état : vie %s · mana %s · sceau %s (%s) · échos %d (%s, état %s) · cible %s (vie %s, élite/longue %s, Croisé %s)",
+            p(st.hp), p(st.mana), tostring(st.seal), tostring(st.sealSrc), st.echo or 0, tostring(st.echoConf), tostring(st.echoState),
+            tostring(st.t.hostile), p(st.t.hp), tostring(st.t.long), tostring(st.t.jotc)))
+        local th = st.t.threat or {}
+        add("Menace : lisible " .. tostring(th.known or false) .. " · statut " .. tostring(th.status) .. " · tank de la cible " .. tostring(th.tanking)
+            .. " · autre tank " .. tostring(th.otherTank))
+        local n = last.now
+        local rej = {}
+        for _, x in ipairs(n and n.rejected or {}) do rej[#rej + 1] = x.key .. " (" .. x.why .. ")" end
+        add("Conseil : maintenant " .. tostring(n and n[1]) .. " [" .. tostring(n and n.confidence) .. "]"
+            .. ((n and #n.unknowns > 0) and (" à vérifier : " .. table.concat(n.unknowns, ", ")) or "")
+            .. (#rej > 0 and (" · écartés : " .. table.concat(rej, ", ")) or "")
+            .. " · ensuite " .. tostring(last.next and last.next[1]))
+        add("Enregistreur : " .. (ns.Recorder and ns.Recorder.Status() or "?") .. " · spécialisation détectée par " .. tostring(ns.Engine.specSource))
     end
     local c = D.counters
     add(string.format("Compteurs : erreurs %d · mises à jour des boutons %d", c.errors, c.applies))

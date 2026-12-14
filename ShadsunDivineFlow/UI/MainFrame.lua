@@ -551,6 +551,12 @@ end
 -- -----------------------------------------------------------------------------
 -- Onglet Diagnostic / Diagnostic tab
 -- -----------------------------------------------------------------------------
+local function diagText()
+    if UI.diagMode == "record" and ns.Recorder then return ns.Recorder.Export() end
+    return ns.Diag.Report()
+end
+UI.DiagText = diagText
+
 local function buildDiag(page)
     local inner = WIDTH - 32
     local intro = W.Text(page, "GameFontHighlightSmall",
@@ -558,12 +564,38 @@ local function buildDiag(page)
         "LEFT", inner - 250)
     intro:SetPoint("TOPLEFT", 16, -80)
     intro:SetWordWrap(true)
-    local box = W.CopyBox(page, inner, HEIGHT - 170)
-    box:SetPoint("TOPLEFT", 16, -116)
+    local box = W.CopyBox(page, inner, HEIGHT - 200)
+    box:SetPoint("TOPLEFT", 16, -146)
     local selectAll = W.Button(page, "Tout sélectionner", 130, 22, function() box:SelectAll() end)
     selectAll:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -78)
-    local refresh = W.Button(page, "Actualiser", 100, 22, function() box:SetText(ns.Diag.Report()) end)
+    local refresh = W.Button(page, "Actualiser", 100, 22, function() box:SetText(diagText()) end)
     refresh:SetPoint("RIGHT", selectAll, "LEFT", -4, 0)
+    -- Rapport affiché : diagnostic ou enregistrement de combat (liste déroulante)
+    -- Shown report: diagnostic or combat recording (dropdown)
+    UI.diagMode = UI.diagMode or "diag"
+    local mode = W.Select(page, 250, "Rapport", { { "diag", "Diagnostic" }, { "record", "Enregistrement de combat" } },
+        function() return UI.diagMode end,
+        function(v) UI.diagMode = v; box:SetText(diagText()); UI.Refresh() end,
+        "Diagnostic : état actuel. Enregistrement : ce que le moteur a vu et décidé pendant tes combats (/sdf record start).")
+    mode:SetPoint("TOPLEFT", 16, -114)
+    local clear = W.Button(page, "Effacer", 90, 22, function()
+        if ns.Recorder then ns.Recorder.Clear() end
+        box:SetText(diagText())
+    end)
+    clear:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -114)
+    local rec = W.Button(page, "Démarrer l'enregistrement", 190, 22, function()
+        local R = ns.Recorder
+        if not R then return end
+        if R.On() then R.Stop() else R.Start() end
+        box:SetText(diagText())
+        UI.Refresh()
+    end)
+    rec:SetPoint("RIGHT", clear, "LEFT", -4, 0)
+    table.insert(refreshers, function()
+        local on = ns.Recorder and ns.Recorder.On()
+        rec:SetText(TR(on and "Arrêter l'enregistrement" or "Démarrer l'enregistrement"))
+        clear:SetShown(UI.diagMode == "record")
+    end)
     UI.diagBox = box
 end
 
@@ -611,7 +643,7 @@ local function build()
     frame.tabs = W.Tabs(frame, TABS, function(key)
         stopCapture()
         for k, p in pairs(pages) do p:SetShown(k == key) end
-        if key == "diag" then UI.diagBox:SetText(ns.Diag.Report()) end
+        if key == "diag" then UI.diagBox:SetText(diagText()) end
         if key == "situations" and ns.Bar.page > 0 then UI.sitShown = ns.Bar.page end
         UI.Refresh()
     end, WIDTH)
@@ -642,8 +674,10 @@ end
 function UI.Frame() return frame end
 function UI.Pages() return pages end
 
-function UI.ShowReport()
+function UI.ShowReport(mode)
+    UI.diagMode = mode or "diag"
     UI.Show("diag")
+    UI.diagBox:SetText(diagText())
     UI.diagBox:SelectAll()
 end
 
