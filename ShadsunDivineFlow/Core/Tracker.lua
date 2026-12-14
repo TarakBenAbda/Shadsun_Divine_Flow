@@ -36,13 +36,29 @@ T.auraIds = {}      -- numéros des auras présentes sur toi (événements) / yo
 -- Default durations (seconds), replaced by values learned in game.
 T.DEFAULT_DUR = { command = 30, righteousness = 30, crusader = 30, wisdom = 30, light = 30, justiceSeal = 30, fury = 30,
     holyShield = 10, divProt = 8, bubble = 12, bulwark = 8 }
--- Recharges par défaut si le jeu ne donne rien / default cooldowns if the game gives none
-T.DEFAULT_CD = { judgement = 10, strike = 6, consecration = 8, wrath = 6, exorcism = 15, holyWrath = 60,
-    holyShock = 30, holyShield = 10, hotr = 6, swift = 30, justice = 60, repentance = 60, bulwark = 300,
-    bubble = 300, divProt = 300, loh = 3600, bop = 300, favor = 120 }
+-- Recharges de secours si le jeu cache la recharge et qu'aucune n'a été apprise.
+-- Valeurs de WoW Forever 1.60.1 ; sources et statut dans docs/WOW_FOREVER_MECHANICS.md.
+-- Jugement rapide et Marteau du vertueux : aucune source, pas de valeur inventée.
+-- Fallback cooldowns (Forever 1.60.1), used only when hidden and not learned.
+-- No made-up value for Swift Judgement and Hammer of the Righteous.
+T.DEFAULT_CD = { judgement = 10, strike = 12, consecration = 8, wrath = 6, exorcism = 15, holyWrath = 60,
+    holyShock = 10, holyShield = 10, justice = 60, repentance = 60, bulwark = 300,
+    bubble = 300, divProt = 300, loh = 1200, bop = 300, favor = 120 }
+-- Statut de chaque valeur : "confirmed" (Blizzard) ou "unverified"
+T.DEFAULT_CD_STATUS = { holyShock = "confirmed", loh = "confirmed", judgement = "confirmed" }
 -- Debuffs posés par le Jugement selon le sceau / debuffs applied by Judgement per seal
 local JUDGE_DEBUFF = { crusader = "jotc", wisdom = "jow" }
+-- Durée des debuffs de Jugement : 40 s sur Forever (non vérifiée, bêta) ;
+-- remplacée par la durée lue sur la cible dès qu'elle est lisible.
+-- Judgement debuff duration: 40 s on Forever (unverified), replaced when read.
+T.JUDGE_DUR = 40
 local STUN = { justice = 3, repentance = 6 }
+-- Sorts qui donnent Longanimité (toi seulement) / spells giving you Forbearance
+-- Rempart de templier : selon Warcraft Tavern (non vérifié en jeu).
+T.FORBEARANCE = { bubble = true, divProt = true, bulwark = true }
+T.FORBEARANCE_DUR = 60
+-- Défensifs actifs suivis par leur lancement / defensives tracked from casts
+T.DEFENSIVES = { bubble = true, divProt = true, bulwark = true }
 -- Sorts qui laissent un effet sur toi / spells leaving an effect on you
 T.SELF = { command = 1, righteousness = 1, crusader = 1, wisdom = 1, light = 1, justiceSeal = 1, fury = 1,
     holyShield = 1, rf = 1, might = 1, bWisdom = 1, kings = 1, retAura = 1, devotion = 1,
@@ -74,6 +90,8 @@ function T.Index()
         local k = T.byName[U.Norm(name)]
         if k then T.byId[id] = k end
     end
+    local ok, err = pcall(T.CheckSignature)
+    if not ok and ns.Diag then ns.Diag.Error("signature", err) end
 end
 
 function T.KeyOfName(name)
@@ -106,16 +124,73 @@ function T.LearnDuration(key, dur)
     if key and dur and dur > 0 and dur < 7200 then learned().dur[key] = dur end
 end
 
+-- Durée de recharge et sa provenance : "learned" (vue en jeu pour tes talents
+-- actuels), "base" (GetSpellBaseCooldown, sans les talents), "default"
+-- (valeur documentée), "none" (inconnue). / Cooldown duration and provenance.
 function T.CdDuration(key)
     local c = learned().cd[key]
-    if type(c) == "number" and c > 1.6 then return c end
+    if type(c) == "number" and c > 1.6 then return c, "learned" end
     local e = S.CATALOG[key]
     if e and e.id and GetSpellBaseCooldown then
         local ok, ms = pcall(GetSpellBaseCooldown, e.id)
         ms = ok and tonumber(U.Plain(ms)) or nil
-        if ms and ms > 1600 then return ms / 1000 end
+        if ms and ms > 1600 then return ms / 1000, "base" end
     end
-    return T.DEFAULT_CD[key] or 0
+    local d = T.DEFAULT_CD[key]
+    if d then return d, "default" end
+    return 0, "none"
+end
+
+-- Signature de ce qui change les recharges et durées : version du jeu, sorts
+-- connus, rangs de talents lisibles. Changée → données apprises effacées
+-- (l'identifiant de l'écho est gardé). / Build signature; learned data wiped
+-- when it changes (echo ID kept).
+function T.Signature()
+    local parts = {}
+    if GetBuildInfo then
+        local ok, v, b = pcall(GetBuildInfo)
+        if ok then parts[#parts + 1] = tostring(U.Plain(v)) .. "/" .. tostring(U.Plain(b)) end
+    end
+    local keys = {}
+    for k in pairs(S.CATALOG) do if S.Known(k) then keys[#keys + 1] = k end end
+    table.sort(keys)
+    parts[#parts + 1] = table.concat(keys, ",")
+    local tal = {}
+    if GetNumTalents and GetTalentInfo then
+        for tab = 1, 3 do
+            local okN, n = pcall(GetNumTalents, tab)
+            n = okN and tonumber(U.Plain(n)) or 0
+            for i = 1, n do
+                local ok, name, _, _, _, rank = pcall(GetTalentInfo, tab, i)
+                rank = ok and tonumber(U.Plain(rank)) or 0
+                if rank > 0 then tal[#tal + 1] = tab .. "." .. i .. "=" .. rank end
+            end
+        end
+    end
+    parts[#parts + 1] = table.concat(tal, ",")
+    -- Courroux descellé (talent passif, hors catalogue) / passive talent
+    local uid = S.EFFECTS.unsealed and S.EFFECTS.unsealed.id
+    if uid and IsPlayerSpell then
+        local ok, v = pcall(IsPlayerSpell, uid)
+        parts[#parts + 1] = (ok and U.Plain(v)) and "uw" or "-"
+    end
+    return table.concat(parts, "|")
+end
+
+-- Compare la signature : première fois (migration 0.4.7) → adoptée sans
+-- effacer ; différente → recharges et durées apprises effacées.
+-- First time (0.4.7 migration): adopted as is; different: learned data wiped.
+function T.CheckSignature()
+    local l = learned()
+    local sig = T.Signature()
+    if l.sig == nil then l.sig = sig; return false end
+    if l.sig == sig then return false end
+    l.sig = sig
+    wipe(l.cd); wipe(l.dur)
+    l.echoId, l.echoName = nil, nil
+    T.invalidated = (T.invalidated or 0) + 1
+    if ns.Recorder then ns.Recorder.Log("data", "Données apprises effacées : sorts ou talents changés") end
+    return true
 end
 
 function T.LearnCooldown(key, dur)
@@ -127,7 +202,7 @@ end
 function T.Remaining(key, now)
     local start = T.cdStart[key]
     if not start then return 0 end
-    local rem = start + T.CdDuration(key) - (now or GetTime())
+    local rem = start + (T.CdDuration(key)) - (now or GetTime())
     if rem <= 0 then T.cdStart[key] = nil; return 0 end
     return rem
 end
@@ -135,7 +210,7 @@ end
 -- Recharge suivie pour l'affichage (début, durée) / tracked cooldown for display
 function T.Cooldown(key, now)
     if T.Remaining(key, now) <= 0 then return 0, 0 end
-    return T.cdStart[key], T.CdDuration(key)
+    return T.cdStart[key], (T.CdDuration(key))
 end
 
 -- -----------------------------------------------------------------------------
@@ -154,18 +229,25 @@ function T.OnCast(key, now)
     T.history[#T.history + 1] = string.format("%.1f %s", now, key)
     if #T.history > 8 then table.remove(T.history, 1) end
     if T.CdDuration(key) > 1.6 then T.cdStart[key] = now end
+    -- Jugement rapide : termine la recharge du Jugement (confirmé, Forever)
+    -- Swift Judgement finishes Judgement's cooldown
     if key == "swift" then T.cdStart.judgement = nil end
     local e = S.CATALOG[key]
     if e and e.seal then
         local dur = T.Duration(key)
         T.seal, T.sealExp, T.sealInst = key, (dur > 0) and (now + dur) or 0, nil
+        T.sealSrc = "cast"
     end
     if key == "judgement" then
         local seal = T.Seal(now)
         local d = seal and JUDGE_DEBUFF[seal]
-        if d then T.debuff[d] = { at = now, dur = 10 } end
+        if d then T.debuff[d] = { at = now, dur = T.DebuffDuration(d), src = "cast" } end
     end
-    if STUN[key] then T.debuff.stun = { at = now, dur = STUN[key] } end
+    -- Étourdissement : lancé avec succès ne veut pas dire qu'il a pris
+    -- (cible insensible, résistance) → « supposé », jamais « confirmé ».
+    -- Stun: a successful cast does not prove the stun landed → "assumed".
+    if STUN[key] then T.debuff.stun = { at = now, dur = STUN[key], src = "assumed" } end
+    if T.FORBEARANCE[key] then T.forbearanceAt = now end
     if T.SELF[key] then
         T.pending = { key = key, at = now }
         -- Effet déjà connu par son instance : la durée repart / known instance: duration restarts
@@ -174,6 +256,16 @@ function T.OnCast(key, now)
             if a.key == key and dur > 0 then a.expires, a.duration = now + dur, dur end
         end
     end
+    if ns.Sequence then ns.Sequence.OnCast(key, now) end
+    if ns.Recorder then ns.Recorder.Log("cast", "Lancé (confirmé) : %s", key) end
+end
+
+-- Durée d'un debuff de Jugement : apprise sur la cible, sinon 40 s (non vérifiée)
+-- Judgement debuff duration: learned on the target, else 40 s (unverified)
+function T.DebuffDuration(name)
+    local d = learned().dur["debuff:" .. name]
+    if type(d) == "number" and d > 0 then return d end
+    return T.JUDGE_DUR
 end
 
 -- Debuff posé par tes sorts sur la cible actuelle / debuff applied on the current target
@@ -181,7 +273,31 @@ function T.Debuff(name, now)
     local d = T.debuff[name]
     if not d then return false end
     if (now or GetTime()) - d.at > d.dur then T.debuff[name] = nil; return false end
+    return true, d.src
+end
+
+-- Longanimité suivie depuis tes lancements (60 s, non vérifiée sur Forever)
+-- Forbearance tracked from your casts
+function T.Forbearance(now)
+    local at = T.forbearanceAt
+    if not at then return false end
+    if (now or GetTime()) - at > T.FORBEARANCE_DUR then T.forbearanceAt = nil; return false end
     return true
+end
+
+-- Défensif actif d'après son lancement et sa durée / defensive active from its cast
+function T.Active(key, now)
+    local at = T.casts[key]
+    if not at then return false end
+    local dur = T.Duration(key)
+    return dur > 0 and ((now or GetTime()) - at) < dur
+end
+
+-- Remise à zéro de l'état lié au combat / combat state reset
+function T.ResetCombat(reason)
+    wipe(T.debuff)
+    T.attempt = nil
+    if ns.Sequence then ns.Sequence.Reset(reason) end
 end
 
 -- -----------------------------------------------------------------------------
@@ -199,7 +315,7 @@ function T.Remember(instance, a)
             if a.spellId then l.echoId = a.spellId end
             l.echoName = a.name
             if instance and T.echo.inst ~= instance then
-                T.echo.inst, T.echo.count, T.echo.source, T.echo.at = instance, 0, "none", GetTime()
+                T.echo.inst, T.echo.count, T.echo.source, T.echo.at, T.echo.conf = instance, 1, "none", GetTime(), "minimum"
             end
         end
     end
@@ -213,13 +329,19 @@ function T.Remember(instance, a)
         -- maintenant, jamais « permanent » — sinon l'expiration en combat
         -- passait inaperçue (vu en 0.4.6). / Unknown end: learned duration from
         -- now, never "permanent" (expiry went unnoticed in combat).
+        -- 0.5.0 : une estimation n'est jamais repoussée par un nouveau relevé
+        -- (en 0.4.7, une estimation dépassée repartait à +30 s : sceau
+        -- prolongé à tort). Seuls une fin lue en clair ou un lancement la changent.
+        -- 0.5.0: an estimate is never pushed back by a later scan; only a
+        -- plainly read end or a new cast changes it.
         local exp = (a.expires and a.expires > 0) and a.expires or nil
+        local src = exp and "read" or nil
         if not exp then
             local dur = T.Duration(key)
-            if T.seal == key and T.sealExp and T.sealExp > GetTime() then exp = T.sealExp
-            elseif dur > 0 then exp = GetTime() + dur end
+            if T.seal == key and T.sealExp and T.sealExp > 0 then exp, src = T.sealExp, T.sealSrc or "estimated"
+            elseif dur > 0 then exp, src = GetTime() + dur, "estimated" end
         end
-        T.seal, T.sealExp, T.sealInst = key, exp or 0, instance
+        T.seal, T.sealExp, T.sealInst, T.sealSrc = key, exp or 0, instance, src or "estimated"
     end
 end
 
@@ -260,21 +382,21 @@ function T.EndScan(seen)
 end
 
 -- -----------------------------------------------------------------------------
--- Échos d'autorité (Courroux descellé) : chaque coup porté sous Sceau
--- d'autorité ajoute une charge (15 s, 3 au plus) ; un coup sous un autre sceau
--- les consomme toutes. En combat, le nombre est caché ; on le reconstitue :
---   1. nombre lisible (hors combat, ou client qui ne le cache pas) ;
---   (le journal de combat est bloqué par le jeu sur WoW Forever : vu en jeu, 0.3.8)
---   2. événements UNIT_AURA : l'instance de l'écho est retrouvée par
---      l'identifiant du sort (appris hors combat) ou par son nom, puis chaque
---      mise à jour de cette instance compte pour une charge (plafond 3) ;
---      sa disparition remet à zéro.
--- Echoes of Command (Unsealed Wrath): each melee hit under Seal of Command
--- adds a stack (15 s, max 3); a hit under another seal consumes them. Hidden
--- in combat; rebuilt from plain count or UNIT_AURA updates of the
--- echo instance (+1 per update, capped at 3; removal resets).
+-- Échos d'autorité (Courroux descellé) : chaque coup de mêlée stocke une copie
+-- du sceau actif (15 s, 3 au plus) ; un coup sous un autre sceau les consomme
+-- toutes. En combat, le nombre est caché sur le client du joueur.
+-- 0.5.0 : aucune charge n'est inventée. Preuves acceptées :
+--   - nombre lu en clair → « confirmé » ;
+--   - apparition de l'aura (nouvelle instance) → « au moins 1 » ;
+--   - mise à jour sans nombre lisible → « au moins » le dernier nombre connu
+--     (en 0.4.7 : +1 par mise à jour, faux pour un simple rafraîchissement) ;
+--   - disparition de l'instance → 0 confirmé (consommation ou expiration).
+-- Machine d'état (T.EchoState) : inactive, building, ready, unknown,
+-- releasing, consumed, consumeUnknown.
+-- Echoes of Command (Unsealed Wrath). No stack is ever made up; accepted
+-- proofs: plain count, new instance (>= 1), update (>= last known), removal (0).
 -- -----------------------------------------------------------------------------
-T.echo = { inst = nil, count = 0, at = 0, source = "none" }
+T.echo = { inst = nil, count = 0, at = 0, source = "none", conf = "none" }
 -- Trace des événements d'aura et des échos pendant les combats (diagnostic)
 -- Aura event and echo trace during fights (diagnostic)
 T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unreadable = 0, found = 0 }
@@ -338,7 +460,7 @@ function T.EchoPlain(instance, count, spellId, name)
     if name then l.echoName = name end
     T.echo.inst = instance or T.echo.inst
     T.echo.count = math.min(T.ECHO_MAX, math.max(0, tonumber(count) or 0))
-    T.echo.at, T.echo.source = GetTime(), "read"
+    T.echo.at, T.echo.source, T.echo.conf = GetTime(), "read", "confirmed"
 end
 
 -- Instance actuelle de l'écho (données brutes, champs possiblement cachés)
@@ -410,9 +532,18 @@ local function resync(e, now)
     if inst then
         e.inst, e.at = inst, now
         local c = plainCount(a)
-        if c then e.count, e.source = c, "read" end
-    else
-        e.inst, e.count = nil, 0
+        if c then e.count, e.source, e.conf = c, "read", "confirmed" end
+    elseif T.findOk then
+        e.inst, e.count, e.conf = nil, 0, "unknown"
+    end
+end
+
+-- Consommation des échos observée / echo consumption observed
+local function consumed(now)
+    local r = T.release
+    if r and not r.done then
+        r.done, r.doneAt = "consumed", now
+        if ns.Recorder then ns.Recorder.Log("echo", "Consommation des échos confirmée (aura retirée)") end
     end
 end
 
@@ -431,64 +562,183 @@ function T.OnUnitAura(unitTarget, info)
     if InCombatLockdown and InCombatLockdown() then st.combat = st.combat + 1 end
     st.added, st.updated, st.removed = st.added + #added, st.updated + #updated, st.removed + #removed
     if #added + #updated + #removed == 0 then st.unreadable = st.unreadable + 1 end
-    local before = e.count
+    local before, beforeConf = e.count, e.conf
     if e.inst and has(removed, e.inst) then
-        e.inst, e.count, e.at = nil, 0, now
-        T.FindEcho()
-        e.source = T.findOk and "events" or "none"
+        e.inst, e.count, e.at, e.conf, e.source = nil, 0, now, "confirmed", "events"
+        consumed(now)
     end
     if #added > 0 then
         local inst, a = T.FindEcho()
         if inst then st.found = st.found + 1 end
         if inst and has(added, inst) then
             local c = plainCount(a)
-            e.inst, e.at = inst, now
-            e.count, e.source = c or 1, c and "read" or "events"
+            e.inst, e.at, e.source = inst, now, "events"
+            if c then e.count, e.conf = c, "confirmed" else e.count, e.conf = 1, "minimum" end
         end
     end
     if e.inst and has(updated, e.inst) then
         local _, a = T.FindEcho()
         local c = plainCount(a)
-        if c then e.count, e.source = c, "read"
-        else e.count, e.source = math.min(T.ECHO_MAX, e.count + 1), "events" end
-        e.at = now
+        if c then e.count, e.conf = c, "confirmed"
+        else e.count, e.conf = math.max(1, e.count or 0), "minimum" end
+        e.at, e.source = now, "events"
     end
-    if e.count ~= before then logEcho(e.source) end
+    if e.count ~= before or e.conf ~= beforeConf then logEcho(e.source) end
 end
 
--- Nombre d'échos suivi, ou nil s'il n'est pas connu / tracked echo count or nil
+-- Nombre d'échos et sa fiabilité : nombre (ou nil) et "confirmed",
+-- "minimum" (au moins ce nombre), "unknown" ou "none".
+-- Echo count and reliability.
 function T.EchoCount(now)
     local e = T.echo
     now = now or GetTime()
-    if e.count > 0 and now - e.at > T.ECHO_DUR + 0.5 then e.count, e.inst = 0, nil end
-    if e.source == "none" then return nil end
-    return e.count
+    -- Plus de mise à jour depuis 15 s : l'aura a expiré si elle n'a pas été
+    -- vue disparaître → nombre inconnu, pas zéro confirmé.
+    if (e.count or 0) > 0 and now - e.at > T.ECHO_DUR + 0.5 then e.count, e.inst, e.conf = 0, nil, "unknown" end
+    if e.source == "none" and e.conf ~= "minimum" then return nil, "none" end
+    if e.conf == "unknown" then return nil, "unknown" end
+    return e.count, e.conf
+end
+
+-- Passage en Piété avec des échos à libérer / switch to Righteousness to release
+function T.StartRelease(now)
+    T.release = { at = now or GetTime(), inst = T.echo.inst }
+    if ns.Recorder then ns.Recorder.Log("echo", "Piété lancée : libération des échos en attente") end
+end
+
+-- État de Courroux descellé / Unsealed Wrath state
+--   inactive, building, ready (3 confirmés), unknown, releasing,
+--   consumed, consumeUnknown
+function T.EchoState(now, seal)
+    now = now or GetTime()
+    if not T.HasUnsealed() then return "inactive" end
+    local r = T.release
+    if r then
+        if seal ~= "righteousness" then T.release = nil
+        elseif r.done == "consumed" then return "consumed"
+        elseif not r.inst then return "consumeUnknown"
+        elseif now - r.at > T.ECHO_DUR + 1 then return "consumeUnknown"
+        else return "releasing" end
+    end
+    local n, conf = T.EchoCount(now)
+    if conf == "confirmed" and n and n >= T.ECHO_MAX then return "ready" end
+    if conf == "confirmed" or conf == "minimum" then return "building" end
+    return "unknown"
 end
 
 -- -----------------------------------------------------------------------------
 -- Événements / events
+-- Tentative ≠ réussite : une tentative vient d'un clic (barre Divine Flow,
+-- barres du jeu par UseAction, macros, CastSpellByName / ByID) ou de
+-- UNIT_SPELLCAST_SENT ; seule UNIT_SPELLCAST_SUCCEEDED confirme un lancement.
+-- Un échec (FAILED, INTERRUPTED) efface la tentative. Les fonctions du jeu
+-- sont observées avec hooksecurefunc (lecture seule, aucune action).
+-- Attempt is not success: attempts come from clicks (any bar, macros) or
+-- UNIT_SPELLCAST_SENT; only SUCCEEDED confirms. Failures clear attempts.
 -- -----------------------------------------------------------------------------
--- Dernier bouton de la barre cliqué : secours si l'identifiant du sort lancé
--- est lui aussi caché. Last bar button clicked: fallback if the cast ID is hidden.
-function T.Attempt(key) T.attempt = { key = key, at = GetTime() } end
+T.ATTEMPT_WINDOW = 1.5
+T.castStats = { attempts = 0, success = 0, failed = 0, secretIds = 0, fromAttempt = 0 }
+
+function T.Attempt(key, origin)
+    if not key then return end
+    T.attempt = { key = key, at = GetTime(), origin = origin or "bar" }
+    T.castStats.attempts = T.castStats.attempts + 1
+    if ns.Recorder then ns.Recorder.Log("attempt", "Tentative : %s (%s)", key, origin or "bar") end
+end
+
+-- Clé d'un emplacement de barre du jeu (sort ou macro) / key of a game bar slot
+function T.KeyOfAction(slot)
+    if not GetActionInfo then return nil end
+    local ok, kind, id = pcall(GetActionInfo, slot)
+    if not ok then return nil end
+    kind, id = U.Plain(kind), U.Plain(id)
+    if kind == "spell" then return T.KeyOfSpell(id) end
+    if kind == "macro" and GetMacroSpell then
+        local okM, sid = pcall(GetMacroSpell, id)
+        sid = okM and U.Plain(sid) or nil
+        if sid then return T.KeyOfSpell(sid) end
+    end
+    return nil
+end
 
 function T.OnSpellcast(unitTarget, _, spellId)
     if unitTarget ~= "player" then return end
     local key
     if issecretvalue and issecretvalue(spellId) then
         T.hidden.cast = true
+        T.castStats.secretIds = T.castStats.secretIds + 1
         local a = T.attempt
-        if a and GetTime() - a.at <= 1 then key = a.key end
+        if a and GetTime() - a.at <= T.ATTEMPT_WINDOW then key = a.key; T.castStats.fromAttempt = T.castStats.fromAttempt + 1 end
     else
         key = T.KeyOfSpell(spellId)
     end
     T.attempt = nil
-    if key then T.OnCast(key) end
+    if key then
+        T.castStats.success = T.castStats.success + 1
+        -- Piété lancée sous Autorité avec des échos : libération en attente
+        -- Righteousness cast over Command with echoes: release pending
+        if key == "righteousness" and T.seal == "command" and T.HasUnsealed()
+            and (T.echo.inst or (T.echo.count or 0) > 0 or T.echo.conf == "unknown" or T.echo.conf == "minimum") then
+            T.StartRelease()
+        elseif key ~= "righteousness" and S.CATALOG[key] and S.CATALOG[key].seal then
+            T.release = nil
+        end
+        T.OnCast(key)
+    end
+end
+
+-- Échec ou interruption : la tentative ne compte pas / failure clears the attempt
+function T.OnSpellFailed(unitTarget, _, spellId)
+    if unitTarget ~= "player" then return end
+    local key = (not (issecretvalue and issecretvalue(spellId))) and T.KeyOfSpell(spellId) or (T.attempt and T.attempt.key)
+    T.castStats.failed = T.castStats.failed + 1
+    T.lastFail = { key = key, at = GetTime() }
+    if T.attempt and (key == nil or T.attempt.key == key) then T.attempt = nil end
+    if key and ns.Sequence then ns.Sequence.OnFail(key) end
+    if ns.Recorder then ns.Recorder.Log("fail", "Échec ou interruption : %s", tostring(key)) end
+end
+
+function T.OnSpellSent(unitTarget, _, _, spellId)
+    if unitTarget ~= "player" then return end
+    if issecretvalue and issecretvalue(spellId) then return end
+    local key = T.KeyOfSpell(spellId)
+    if key then T.Attempt(key, "envoi") end
+end
+
+-- Observation des lancements hors de la barre Divine Flow (lecture seule)
+-- Observing casts launched outside the Divine Flow bar (read-only)
+local function installHooks()
+    if not hooksecurefunc then return end
+    pcall(hooksecurefunc, "UseAction", function(slot)
+        local key = T.KeyOfAction(slot)
+        if key then T.Attempt(key, "barre du jeu") end
+    end)
+    pcall(hooksecurefunc, "CastSpellByName", function(name)
+        local key = T.KeyOfName(U.Plain(name))
+        if key then T.Attempt(key, "macro") end
+    end)
+    pcall(hooksecurefunc, "CastSpellByID", function(id)
+        local key = T.KeyOfSpell(U.Plain(id))
+        if key then T.Attempt(key, "macro") end
+    end)
 end
 
 ns.OnLogin(function()
+    installHooks()
     ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, ...) T.OnSpellcast(...) end)
-    ns.RegisterEvent("PLAYER_TARGET_CHANGED", function() wipe(T.debuff) end)
-    ns.RegisterEvent("PLAYER_DEAD", function() T.seal, T.sealExp, T.sealInst = nil, nil, nil end)
+    ns.RegisterEvent("UNIT_SPELLCAST_SENT", function(_, ...) T.OnSpellSent(...) end)
+    for _, ev in ipairs({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
+        ns.RegisterEvent(ev, function(_, ...) T.OnSpellFailed(...) end)
+    end
+    ns.RegisterEvent("PLAYER_TARGET_CHANGED", function()
+        wipe(T.debuff)
+        if ns.Sequence then ns.Sequence.Reset("cible changée") end
+    end)
+    ns.RegisterEvent("PLAYER_DEAD", function()
+        T.seal, T.sealExp, T.sealInst = nil, nil, nil
+        T.release = nil
+        T.ResetCombat("mort")
+    end)
+    ns.RegisterEvent("PLAYER_REGEN_ENABLED", function() T.ResetCombat("fin du combat") end)
     ns.RegisterEvent("UNIT_AURA", function(_, ...) T.OnUnitAura(...) end)
 end)
