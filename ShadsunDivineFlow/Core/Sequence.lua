@@ -26,22 +26,64 @@ ns.Sequence = SEQ
 -- Définitions / definitions
 --   steps : clés des sorts dans l'ordre ; window : délai max entre deux
 --   étapes (s) ; reasons : texte de chaque étape ; spec : spécialisation.
+-- 0.5.0-rc.2 : chaque définition porte
+--   flows   : situations où l'enchaînement s'applique (ailleurs : ignoré) ;
+--   valid   : condition de validité de chaque étape (en plus de la règle
+--             de la situation, jamais à sa place) ;
+--   abort   : condition d'interruption (raison ou nil) ;
+--   confirm : une étape n'avance que sur un lancement confirmé.
+-- Each definition has flows, per-step validity (on top of the flow's own
+-- rule, never instead of it), an abort condition; steps advance on confirmed casts.
+local function hostile(st) return st.t and st.t.hostile end
+local function aggro(st)
+    local h = ns.Situations and ns.Situations.helpers
+    if not (h and h.aggroLost) then return nil end
+    return (h.aggroLost(st))
+end
 SEQ.DEFS = {
-    retOpener = { spec = "ret", label = "Ouverture au Croisé", window = 8,
+    retOpener = { spec = "ret", label = "Ouverture au Croisé", window = 8, flows = { ret_single = true },
         steps = { "crusader", "judgement", "command" },
-        reasons = { "Ouverture : Sceau du Croisé", "Juge le Croisé : debuff sur la cible", "Reviens en Sceau d'autorité" } },
-    protOpener = { spec = "prot", label = "Ouverture à la Sagesse", window = 8,
+        reasons = { "Ouverture : Sceau du Croisé", "Juge le Croisé : debuff sur la cible", "Reviens en Sceau d'autorité" },
+        valid = { nil, function(st) return st.seal == "crusader" end, nil },
+        abort = function(st, idx)
+            if not hostile(st) then return "cible perdue" end
+            if idx == 2 and st.seal and st.seal ~= "crusader" then return "sceau changé" end
+        end },
+    protOpener = { spec = "prot", label = "Ouverture à la Sagesse", window = 8, flows = { prot_single = true },
         steps = { "wisdom", "judgement", "fury" },
-        reasons = { "Ouverture : Sceau de sagesse", "Juge la Sagesse : debuff sur la cible", "Reviens en Sceau de fureur" } },
-    hojJudge = { spec = "ret", label = "Étourdir puis juger", window = 3,
+        reasons = { "Ouverture : Sceau de sagesse", "Juge la Sagesse : debuff sur la cible", "Reviens en Sceau de fureur" },
+        valid = { nil, function(st) return st.seal == "wisdom" end, nil },
+        abort = function(st, idx)
+            if not hostile(st) then return "cible perdue" end
+            if idx == 2 and st.seal and st.seal ~= "wisdom" then return "sceau changé" end
+        end },
+    hojJudge = { spec = "ret", label = "Étourdir puis juger", window = 3, flows = { ret_control = true },
         steps = { "justice", "judgement" },
-        reasons = { "Marteau de la justice", "Jugement pendant l'étourdissement (si l'étourdissement a pris)" } },
-    repJudge = { spec = "ret", label = "Repentir puis juger", window = 5,
+        reasons = { "Marteau de la justice", "Jugement pendant l'étourdissement (si l'étourdissement a pris)" },
+        valid = { nil, function(st) return st.seal == "command" and st.t.stunned end },
+        abort = function(st)
+            if not hostile(st) then return "cible perdue" end
+            if st.seal ~= "command" then return "sceau changé" end
+        end },
+    repJudge = { spec = "ret", label = "Repentir puis juger", window = 5, flows = { ret_control = true },
         steps = { "repentance", "judgement" },
-        reasons = { "Repentir", "Jugement pendant le Repentir (si le Repentir a pris)" } },
-    swiftTaunt = { spec = "prot", label = "Provocation de secours", window = 4,
+        reasons = { "Repentir", "Jugement pendant le Repentir (si le Repentir a pris)" },
+        valid = { nil, function(st) return st.seal == "command" and st.t.stunned end },
+        abort = function(st)
+            if not hostile(st) then return "cible perdue" end
+            if st.seal ~= "command" then return "sceau changé" end
+        end },
+    swiftTaunt = { spec = "prot", label = "Provocation de secours", window = 4, flows = { prot_taunt = true },
         steps = { "swift", "judgement" },
-        reasons = { "Jugement rapide : réinitialise le Jugement", "Jugement : provocation sous Sceau de fureur" } },
+        reasons = { "Jugement rapide : réinitialise le Jugement", "Jugement : provocation sous Sceau de fureur" },
+        valid = { nil, function(st) return st.seal == "fury" and aggro(st) ~= false end },
+        abort = function(st)
+            if not hostile(st) then return "cible perdue" end
+            local th = st.t.threat or {}
+            if th.otherTank then return "un autre tank a la cible" end
+            if aggro(st) == false then return "menace reprise" end
+            if st.seal and st.seal ~= "fury" then return "sceau changé" end
+        end },
 }
 -- Ordre de priorité quand plusieurs pourraient démarrer / start priority
 SEQ.ORDER = { "hojJudge", "repJudge", "swiftTaunt", "retOpener", "protOpener" }
@@ -100,13 +142,32 @@ function SEQ.Reset(reason)
     if SEQ.active then finish("interrupted", reason) end
 end
 
--- Étape attendue maintenant, ou nil (délai vérifié) / expected step or nil
-function SEQ.Expected(now)
+-- Étape attendue maintenant, ou nil : délai, situation et conditions
+-- d'interruption vérifiés (l'interruption n'est appliquée que sur l'état
+-- réel, jamais sur une simulation).
+-- Expected step or nil: timeout, flow and abort conditions checked.
+function SEQ.Expected(st, sitId)
     local a = SEQ.active
     if not a then return nil end
     local def = SEQ.DEFS[a.id]
-    if (now or GetTime()) - a.at > def.window then finish("interrupted", "délai dépassé"); return nil end
+    local now = (type(st) == "table" and st.now) or (type(st) == "number" and st) or GetTime()
+    if now - a.at > def.window then finish("interrupted", "délai dépassé"); return nil end
+    if type(st) == "table" then
+        if def.abort and not st.simulated then
+            local why = def.abort(st, a.idx)
+            if why then finish("interrupted", why); return nil end
+        end
+        if sitId and def.flows and not def.flows[sitId] then return nil end
+    end
     return def.steps[a.idx], def.reasons[a.idx], a.idx, #def.steps, def
+end
+
+-- Validité d'une étape dans l'état donné / step validity in a state
+function SEQ.StepValid(def, idx, st)
+    local f = def.valid and def.valid[idx]
+    if not f then return true end
+    local ok, v = pcall(f, st)
+    return ok and v and true or false
 end
 
 -- Étape après l'étape attendue (pour « Ensuite ») / step after the expected one
@@ -114,7 +175,7 @@ function SEQ.After()
     local a = SEQ.active
     if not a then return nil end
     local def = SEQ.DEFS[a.id]
-    return def.steps[a.idx + 1], def.reasons[a.idx + 1]
+    return def.steps[a.idx + 1], def.reasons[a.idx + 1], a.idx + 1, def
 end
 
 -- Texte d'état pour le diagnostic / state text for the diagnostic
@@ -130,3 +191,10 @@ function SEQ.Describe()
 end
 
 ns.On("SPEC_CHANGED", function() SEQ.Reset("spécialisation changée") end)
+-- Changement de situation (page) : l'enchaînement en cours s'arrête
+-- Flow (page) change: the running sequence stops
+local lastPage
+ns.On("PAGE_CHANGED", function(page)
+    if lastPage and page ~= lastPage then SEQ.Reset("situation changée") end
+    lastPage = page
+end)
