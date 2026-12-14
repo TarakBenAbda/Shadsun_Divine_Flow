@@ -107,7 +107,11 @@ local function fallbackProt(st) if S.Known("fury") then return false end return 
 -- never when another tank holds the target.
 local function otherTank(st) return st.t and st.t.threat and st.t.threat.otherTank == true end
 local function protJudge(st)
-    if st.seal == "fury" and otherTank(st) then return false end
+    -- Autre tank : aucun Jugement si le sceau est Fureur OU inconnu (il
+    -- pourrait provoquer) — 0.5.0-rc.4. / Other tank: no Judgement when the
+    -- seal is Fury or unknown (it could taunt).
+    if otherTank(st) and (st.seal == "fury" or st.sealState == "unknown"
+        or (st.seal == nil and S.Known("fury"))) then return false end
     if st.seal == "fury" then return true end
     if not S.Known("fury") then return hasSeal(st) end
     if st.sealState == "unknown" then return "maybe", SEAL_UNKNOWN end
