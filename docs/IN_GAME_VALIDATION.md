@@ -1,0 +1,35 @@
+# Validation en jeu de la 0.5.0-rc.1
+
+Auteur : Tarak Ben Abda – décembre 2026
+
+Protocole progressif : chaque étape suppose la précédente réussie. Pour éviter les morts et les risques pour un groupe, les étapes 1 à 13 se font **en solo**, sur des monstres de ton niveau ou plus faibles, près d'un point de résurrection ; aucune étape ne demande de groupe.
+
+Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf record export` (onglet Diagnostic, liste « Rapport : Enregistrement de combat », Ctrl+A, Ctrl+C) et `/sdf diag` (liste « Rapport : Diagnostic »). Envoie les deux textes avec le numéro de l'étape. `/sdf record clear` entre deux étapes garde les exports courts.
+
+| # | Étape | Prérequis | Ennemi | Actions | Résultat attendu | Signes d'échec | À envoyer |
+|---|---|---|---|---|---|---|---|
+| 1 | Chargement et migration | 0.4.7 installée et utilisée | aucun | Remplacer le dossier, `/reload` | Barre à la même place et à la même taille, mêmes touches, même page ; `/sdf diag` : version 0.5.0-rc.1, « effacements 0 », recharges apprises gardées | Barre replacée, touches perdues, erreur Lua | Capture, diag |
+| 2 | Spécialisation Vindicte | Talents Vindicte | aucun | `/sdf auto`, onglet Diagnostic | « spécialisation détectée par talents » ou « sorts », pages 1 à 4 | Pages Protection | Diag |
+| 3 | Solo | Situation Solo | monstre normal | Combat complet en suivant la barre | Autorité, Jugement, Frappe sacrée en vert ; « Ensuite » cohérent ; pas d'orange sans raison affichée | Conseil vert sur un sort hors de portée, « Ensuite » = même sort | Enregistrement |
+| 4 | Élite / boss | Situation Élite / boss | élite de ton niveau ou monstre rare (sinon un monstre normal pour l'ouverture seulement) | Ouverture | Croisé → Jugement (étape « Ouverture au Croisé 2/3 ») → Autorité, « Ensuite : Sceau d'autorité » pendant le Jugement | Croisé redemandé dans les 40 s | Enregistrement, diag |
+| 5 | Expiration du sceau | Solo, hors de portée des monstres | aucun | Poser l'Autorité, attendre 30 s en combat factice (frapper un mannequin) | « se termine (durée estimée) » à 3 s, puis « Plus de sceau actif » à l'expiration, jamais de sceau prolongé | Sceau conseillé alors qu'il est actif, ou expiration ratée | Enregistrement |
+| 6 | Courroux descellé | Talent appris | monstre normal | Combat long, regarder le buff Écho d'autorité | Hors combat : nombre lu ; en combat : « Nombre d'échos indisponible : vérifie ton buff » ; à 3 : Piété ; puis « Attends ton prochain coup réussi » ; Autorité en vert si la disparition est vue, sinon en orange « Consommation des échos inconnue » | Piété conseillée sans 3 échos ; Autorité en vert sans preuve | Enregistrement (lignes « Échos ») |
+| 7 | Plusieurs ennemis | Situation Plusieurs ennemis | 2 ou 3 monstres faibles | Combat au contact puis à distance | Consécration seulement au contact ; Colère divine en orange (morts-vivants) ; à distance : « Hors de portée » | Consécration à distance | Enregistrement |
+| 8 | Contrôle | Situation Contrôle, Autorité | humanoïde normal | Attendre la fin de recharge du Jugement | Marteau de la justice puis Jugement en orange « étourdissement non confirmé », étape « Étourdir puis juger 2/2 » | Jugement en vert sur une cible non étourdie | Enregistrement |
+| 9 | Passage en Protection | Double spécialisation | aucun | Changer de spécialisation hors combat | Pages 5 à 8, enchaînement remis à zéro, `/sdf diag` : recharges apprises effacées si les talents changent | Pages Vindicte | Diag |
+| 10 | Tank mono-cible | Situation Tank mono-cible | monstre normal | Combat | Sagesse → Jugement → Fureur ; Jugement, Consécration, Bouclier sacré, Frappe sacrée | Fureur vertueuse non signalée | Enregistrement |
+| 11 | Pack | Situation Tank pack | 2 ou 3 monstres faibles | Combat | Consécration en tête au contact | Consécration à distance | Enregistrement |
+| 12 | Aggro | Situation Reprendre l'aggro | monstre normal | Avec un familier ou un PNJ allié si possible ; sinon vérifier seulement que rien n'est conseillé à tort | Sans allié : aucune provocation ; ligne « Menace » du diag : lisible ou non | Provocation conseillée alors que tu tankes | Diag (ligne Menace), enregistrement |
+| 13 | Urgence | Situation Urgence | monstre normal, vie basse | Laisser descendre la vie sous 35 % | Rempart, puis pas de doublon tant qu'il est actif ; Imposition des mains part sur toi même avec un allié ciblé ; tout en recharge : « Aucun défensif disponible » | Imposition des mains sur l'allié ; « Aucune urgence » avec une vie inconnue | Enregistrement |
+| 14 | Touches de tes barres | Onglet Raccourcis : « Les mêmes que mes barres du jeu » | monstre normal | Lancer les sorts depuis tes barres | Couleurs vert / orange / bleu sur tes boutons ; recharges suivies (lancements « barre du jeu » dans le diag, ligne Lancements) | Recharge non suivie après un lancement depuis tes barres | Diag (ligne Lancements) |
+| 15 | Guidage au centre et alertes | Options cochées | monstre normal | Combat barre masquée | Même conseil et mêmes couleurs que la barre ; une seule alerte à la fois | Conseil différent entre barre et centre | Capture |
+| 16 | Enregistreur | — | — | `/sdf record status`, `stop`, `export`, `clear` | Statut, texte exporté avec en-tête (version, client, niveau, spécialisation, sorts) | Export vide | Export |
+| 17 | Export du diagnostic | — | — | `/sdf diag` | Lignes « Recharges de secours » (provenance), « Lancements », « Longanimité suivie », « Conseil … [verified/conditional] », « Menace » | Erreurs récentes | Diag complet |
+
+## Questions à trancher grâce à ces étapes
+
+1. Durée réelle des debuffs de Jugement (40 s ?) : étape 4, hors combat, survol du debuff sur la cible.
+2. `UNIT_SPELLCAST_FAILED` reçu sur ce client : étape 3, lancer un sort hors de portée, ligne « Lancements » (échecs).
+3. `UseAction` observé : étape 14.
+4. Menace lisible en combat : étape 12.
+5. Recharges de Jugement rapide, Bouclier sacré, Marteau du vertueux : `/sdf diag` après les avoir lancés hors combat (ligne « Recharges apprises »).
