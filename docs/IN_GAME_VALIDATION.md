@@ -1,4 +1,4 @@
-# Validation en jeu de la 0.5.0-rc.3
+# Validation en jeu de la 0.5.0-rc.4
 
 Auteur : Tarak Ben Abda – décembre 2026
 
@@ -8,7 +8,7 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 
 | # | Étape | Prérequis | Ennemi | Actions | Résultat attendu | Signes d'échec | À envoyer |
 |---|---|---|---|---|---|---|---|
-| 1 | Chargement et migration | 0.4.7 installée et utilisée | aucun | Remplacer le dossier, `/reload` | Barre à la même place et à la même taille, mêmes touches, même page ; `/sdf diag` : version 0.5.0-rc.3, « effacements 0 », recharges apprises gardées | Barre replacée, touches perdues, erreur Lua | Capture, diag |
+| 1 | Chargement et migration | 0.4.7 installée et utilisée | aucun | Remplacer le dossier, `/reload` | Barre à la même place et à la même taille, mêmes touches, même page ; `/sdf diag` : version 0.5.0-rc.4, « effacements 0 », recharges apprises gardées | Barre replacée, touches perdues, erreur Lua | Capture, diag |
 | 2 | Spécialisation Vindicte | Talents Vindicte | aucun | `/sdf auto`, onglet Diagnostic | « spécialisation détectée par talents » ou « sorts », pages 1 à 4 | Pages Protection | Diag |
 | 3 | Solo | Situation Solo | monstre normal | Combat complet en suivant la barre | Autorité, Jugement, Frappe sacrée en vert ; « Ensuite » cohérent ; pas d'orange sans raison affichée | Conseil vert sur un sort hors de portée, « Ensuite » = même sort | Enregistrement |
 | 4 | Élite / boss | Situation Élite / boss | élite de ton niveau ou monstre rare (sinon un monstre normal pour l'ouverture seulement) | Ouverture | Croisé → Jugement (étape « Ouverture au Croisé 2/3 ») → Autorité, « Ensuite : Sceau d'autorité » pendant le Jugement | Croisé redemandé dans les 40 s | Enregistrement, diag |
@@ -49,3 +49,8 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 - Étape 11 : lire le temps d'incantation de Colère divine dans son info-bulle ; noter si les coups reçus la retardent. La barre doit la proposer en orange quand tu encaisses, après le Bouclier sacré.
 - Étape 13 : sélectionner un allié, descendre sous 15 % : la touche affichée pour Imposition des mains doit être celle de Divine Flow, pas celle de ta barre, et l'alerte « Attention, cible amie sélectionnée » doit apparaître.
 - Étape 16 : après un enchaînement (ouverture au Croisé), l'enregistreur doit écrire « objectif atteint », « non atteint » ou « non vérifiable ».
+
+## Points ajoutés en rc.4
+
+- Étape 3 : dans l'enregistrement, compter les lignes « Lancé (identité incertaine) ». Nombreuses = GUID illisibles sur ce client : les sceaux et défensifs suivis passeront alors en orange.
+- Étape 4 : l'objectif de l'ouverture au Croisé ne peut être « atteint » que si le jeu donne l'identifiant de la cible ; sinon « non vérifiable » (normal, pas une erreur).

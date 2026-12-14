@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.5.0-rc.4 – décembre 2026 (version candidate, à valider en jeu)
+- Un sort dont l'identité n'est pas sûre ne compte plus que pour sa recharge estimée : il ne pose plus de sceau, de debuff, de défensif ni de Longanimité, et ne fait pas avancer un enchaînement. L'enregistreur l'écrit « identité incertaine ».
+- Protection : plus de Jugement quand un autre tank a la cible et que ton sceau est illisible.
+- Enchaînements : délai vérifié à chaque lancement ; objectif vérifié seulement sur la même cible, peu après la fin, sinon « non vérifiable ».
+
 ## 0.5.0-rc.3 – décembre 2026 (version candidate, à valider en jeu)
 - Sceaux : quand le jeu cache tes buffs, l'add-on ne dit plus « Plus de sceau actif » ; il te demande de vérifier ton sceau (orange), ou indique « Sceau probablement expiré » quand sa durée estimée est passée.
 - Lancements : plusieurs tentatives suivies à la fois, avec leur identifiant de lancement ; une association incertaine n'est jamais présentée comme sûre.

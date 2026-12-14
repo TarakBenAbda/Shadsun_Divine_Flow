@@ -1,4 +1,4 @@
-# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.3
+# Dossier de revue indépendante — Shadsun Divine Flow 0.5.0-rc.4
 
 Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
@@ -6,15 +6,16 @@ Auteur : Tarak Ben Abda – décembre 2026 (préparé avec Claude)
 
 | Élément | Valeur |
 |---|---|
-| Version | 0.5.0-rc.3 (version candidate, non publiée ; rc.1 = `70be985`, rc.2 = `24e034c`) |
+| Version | 0.5.0-rc.4 (version candidate, non publiée ; rc.1 = `70be985`, rc.2 = `24e034c`, rc.3 = `2995615`) |
 | Dépôt | https://github.com/TarakBenAbda/Shadsun_Divine_Flow |
 | Branche | `feature/0.5.0-combat-engine-reliability` (main non modifiée) |
 | Base | 0.4.7, `d4ad27b64078adc89d51f9432b3a1ae3f1a21aa7` |
-| Dernier commit de code testé | rc.3 : `d8784cf` (rc.2 : `afac6fe`, rc.1 : `33fa693`) ; les commits suivants ne touchent que `docs/` |
+| Dernier commit de code testé | rc.4 : `be5eae2` (rc.3 : `d8784cf`, rc.2 : `afac6fe`, rc.1 : `33fa693`) ; les commits suivants ne touchent que `docs/` |
 | Commit final | dernier commit de la branche |
 | Différence avec 0.4.7 (code et tests) | rc.1 : 26 fichiers, +2311 / −374 lignes (`git diff --stat d4ad27b 33fa693 -- ShadsunDivineFlow tests`) |
 | Différence rc.1 → rc.2 | 17 fichiers, +869 / −150 lignes (`git diff --stat 33fa693 afac6fe -- ShadsunDivineFlow tests`) |
 | Différence rc.2 → rc.3 | 20 fichiers, +750 / −102 lignes (`git diff --stat afac6fe d8784cf -- ShadsunDivineFlow tests`) |
+| Différence rc.3 → rc.4 | 12 fichiers, +246 / −15 lignes (`git diff --stat d8784cf be5eae2 -- ShadsunDivineFlow tests`) |
 
 ## 2. Architecture
 
@@ -151,6 +152,18 @@ Tests écrits d'abord : 25 des 31 nouveaux scénarios échouaient sur rc.2 (`TES
 3. Temps d'incantation de Colère divine sur Forever (info-bulle) et effet des coups reçus.
 4. Comportement de tes barres du jeu avec une cible amie (réglage d'auto-incantation sur soi).
 
+## 10 ter. Corrections rc.4 (quatrième audit)
+
+Tests écrits d'abord : 12 des 13 nouveaux scénarios échouaient sur rc.3 (`TEST_REPORT_0.5.0.md`, section 000).
+
+| ID | Constat vérifié | Correctif | Fichiers | Tests | Risque restant |
+|---|---|---|---|---|---|
+| BUG-15 | Confirmé : `T.OnCast(key, now, true)` posait sceau, debuffs, Longanimité, défensif, réinitialisation du Jugement par Jugement rapide, libération des échos et faisait avancer les enchaînements ; l'enregistreur écrivait « Lancé (confirmé) » | Lancement d'identité incertaine : seule la recharge est estimée (déjà marquée « lancement non confirmé ») ; aucun autre effet ; `T.Active` l'ignore ; `Sequence.OnUncertain` n'avance ni ne démarre rien ; enregistreur « Lancé (identité incertaine) » | Tracker, Sequence | K1 à K5 | Si les GUID sont illisibles en jeu, sceaux et défensifs suivis deviennent inconnus (orange) plus souvent |
+| BUG-16 | Confirmé : `protJudge` renvoyait `"maybe"` avec un sceau inconnu même quand un autre tank avait la cible | Autre tank + sceau Fureur, inconnu, ou absent avec Fureur apprise → pas de Jugement | Situations | T16-5, T16-6, T16-7 | Rôle TANK lisible seulement en groupe organisé |
+| BUG-17 | Confirmé : délai vérifié seulement à l'évaluation ; `CurrentState` sans contrôle d'âge ; objectif vérifié sans contrôle de cible ni de délai | Délai vérifié au lancement ; état de plus de 1 s refusé (étape avancée mais objectif marqué non vérifiable) ; objectif vérifié seulement sur la même cible identifiée (GUID lisible au démarrage et à la vérification), entre 0,5 et 5 s après la fin ; sinon « non vérifiable » | Sequence, Engine | Q5 à Q9 | GUID de la cible illisible en jeu : objectifs toujours « non vérifiables » |
+
+Aucune autre modification : les comportements dépendant du client réel seront jugés sur les rapports de l'enregistreur.
+
 ## 11. Reproduction
 
 ```
@@ -163,4 +176,4 @@ sh check_globals.sh && python3 check_traductions.py
 SDF_LAYOUT=1 lua5.1 run_tests.lua > /dev/null && python3 render_layout.py
 ```
 
-Paquet installable : `ShadsunDivineFlow-0.5.0-rc.3.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).
+Paquet installable : `ShadsunDivineFlow-0.5.0-rc.4.zip` (dossier `ShadsunDivineFlow` à placer dans `Interface\AddOns`, sans tests ni documents de développement).

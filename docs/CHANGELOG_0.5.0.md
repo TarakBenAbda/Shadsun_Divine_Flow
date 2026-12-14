@@ -1,5 +1,9 @@
 # Changements de la 0.5.0 (détail technique)
 
+## rc.4 (quatrième audit)
+
+BUG-15 à BUG-17 : voir `INDEPENDENT_REVIEW_HANDOFF.md`, section 10 ter. Fichiers : `Core/Tracker.lua`, `Core/Sequence.lua`, `Core/Situations.lua`, `Core/Engine.lua`, tests.
+
 ## rc.3 (troisième audit)
 
 BUG-09 à BUG-14 et vérifications finales F-1 à F-3 : voir `INDEPENDENT_REVIEW_HANDOFF.md`, section 10 bis. Fichiers : `Core/Tracker.lua`, `Core/Spells.lua`, `Core/Sequence.lua`, `Core/Engine.lua`, `Core/Situations.lua`, `Core/Guide.lua`, `Core/Diagnostics.lua`, `UI/Bar.lua`, `Locale/*`, tests.

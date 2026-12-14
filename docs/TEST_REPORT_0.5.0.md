@@ -1,8 +1,21 @@
-# Rapport de tests 0.5.0 (rc.1, rc.2, rc.3)
+# Rapport de tests 0.5.0 (rc.1 à rc.4)
 
 Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
+
+## 000. Version candidate rc.4 (14 décembre 2026, après le quatrième audit)
+
+| Suite | Résultat rc.4 |
+|---|---|
+| `lua5.1 run_tests.lua` | 329 réussis, 0 échec (les 316 tests rc.3 + 13 nouveaux) |
+| `lua5.1 run_tests_modern.lua` | 329 réussis, 0 échec |
+| Globales, traductions, mise en page, syntaxe | sans erreur |
+| Scénarios (`tests/TEST_RESULTS.md`) | 121 PASS, 0 FAIL, 1 SKIPPED |
+
+Tests écrits avant les correctifs : 13 scénarios (K1 à K5, T16-5/6/7, Q5 à Q9) ; **12 échouaient** sur rc.3. T16-6 (Tank pack) passait déjà : la Consécration y passe avant le Jugement. Les trois T16 rendent le Sceau de fureur inutilisable (mana) pour atteindre la règle de Jugement ; sans cela, le chemin fautif n'était pas exercé (première version des tests : 3 PASS sur rc.3, donc non probante).
+
+Test existant dont l'état initial a été précisé : Q4 déclare une cible identifiable (`UnitGUID`), désormais exigée pour vérifier un objectif. Aucun résultat attendu modifié.
 
 ## 00. Version candidate rc.3 (14 décembre 2026, après le troisième audit)
 

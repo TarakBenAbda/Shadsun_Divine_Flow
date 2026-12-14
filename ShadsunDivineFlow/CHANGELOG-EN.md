@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-rc.4 – December 2026 (release candidate, to be validated in game)
+- A spell whose identity is not sure now only counts for its estimated cooldown: no seal, debuff, defensive or Forbearance, and no sequence step. The recorder writes "identity uncertain".
+- Protection: no Judgement when another tank holds the target and your seal is unreadable.
+- Sequences: timeout checked on every cast; goal checked only on the same target, shortly after the end, otherwise "not verifiable".
+
 ## 0.5.0-rc.3 – December 2026 (release candidate, to be validated in game)
 - Seals: when the game hides your buffs, the add-on no longer says "No seal up"; it asks you to check your seal (orange), or says "Seal probably expired" when its estimated duration has passed.
 - Casts: several attempts tracked at once with their cast ID; an uncertain association is never shown as sure.
