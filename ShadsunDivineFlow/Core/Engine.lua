@@ -59,13 +59,41 @@ local function echoCount(buffs)
 end
 
 -- -----------------------------------------------------------------------------
+-- Menace (API du jeu, valeurs secrètes possibles) / threat
+-- status : 0-3 ou nil (inconnu) ; tanking : vrai / faux / nil ;
+-- otherTank : la cible frappe un allié désigné tank (rôle lisible).
+-- -----------------------------------------------------------------------------
+function E.Threat(t)
+    local th = { known = false }
+    if not (t and t.hostile) then return th end
+    th.status = tonumber(safe(UnitThreatSituation, "player", "target"))
+    if UnitDetailedThreatSituation then
+        local ok, isTanking = pcall(UnitDetailedThreatSituation, "player", "target")
+        if ok then
+            isTanking = U.Plain(isTanking)
+            if isTanking == true or isTanking == false then th.tanking = isTanking end
+        end
+    end
+    th.known = th.status ~= nil or th.tanking ~= nil
+    if t.targeted and t.onMe == false and UnitGroupRolesAssigned then
+        local role = safe(UnitGroupRolesAssigned, "targettarget")
+        th.otherTank = (role == "TANK")
+    end
+    return th
+end
+
+-- -----------------------------------------------------------------------------
 -- Instantané de l'état / state snapshot
+-- Chaque information garde sa provenance dans st.src :
+--   "read" (lue en clair), "tracked" (déduite de tes lancements),
+--   "estimated" (durée ou recharge supposée), "unknown" (cachée par le jeu).
+-- Une information inconnue reste inconnue : jamais remplacée par une valeur
+-- rassurante (0.4.7 mettait vie et mana à 100 %).
+-- Every value keeps its provenance in st.src; unknown stays unknown.
 -- -----------------------------------------------------------------------------
 function E.Snapshot()
     local st = { now = GetTime(), combat = (safe(UnitAffectingCombat, "player") and true) or InCombatLockdown() }
-    -- Vie et mana : si le client les cache (valeur secrète), on suppose 100 %
-    -- et les règles qui en dépendent restent prudentes.
-    -- Health and mana: if hidden by the client, assume 100 %.
+    st.src = {}
     local hp = pct(safe(UnitHealth, "player"), safe(UnitHealthMax, "player"))
     if hp == nil and UnitHealthPercent then
         local v = tonumber(safe(UnitHealthPercent, "player"))
@@ -73,18 +101,17 @@ function E.Snapshot()
     end
     local mana = pct(safe(UnitPower, "player", 0), safe(UnitPowerMax, "player", 0))
     st.hpKnown, st.manaKnown = hp ~= nil, mana ~= nil
-    st.hp, st.mana = hp or 100, mana or 100
+    st.hp, st.mana = hp, mana
+    st.src.hp, st.src.mana = hp and "read" or "unknown", mana and "read" or "unknown"
     local T = ns.Tracker
     local buffs = S.Auras("player", "HELPFUL")
     local pdebuffs = S.Auras("player", "HARMFUL")
     local hid = S.hidden.playerHELPFUL or {}
-    -- Lecture refusée = noms cachés : mêmes secours (suivi des lancements)
-    -- Read refused = hidden names: same fallbacks (cast tracking)
     local unread = hid.names or (hid.failed and true) or false
     st.hidden = { auras = unread, counts = hid.counts or false, failed = hid.failed or false }
     st.buffs = buffs
     for _, k in ipairs(SEALS) do
-        if S.Known(k) and S.HasSpellAura(buffs, k) then st.seal = k; break end
+        if S.Known(k) and S.HasSpellAura(buffs, k) then st.seal = k; st.sealSrc = "read"; break end
     end
     -- Noms cachés en combat : sceau suivi d'après tes lancements (le Jugement
     -- ne consomme plus le sceau dans Forever), ajouté aux auras pour le minuteur.
@@ -92,7 +119,7 @@ function E.Snapshot()
     if T then
         local tseal, texp = T.Seal(st.now)
         if unread and not st.seal and tseal then
-            st.seal = tseal
+            st.seal, st.sealSrc = tseal, T.sealSrc or "tracked"
             local dur = T.Duration(tseal)
             buffs[#buffs + 1] = { name = S.Name(tseal), norm = U.Norm(S.Name(tseal)), icon = S.Icon(tseal), count = 0,
                 duration = dur, expires = texp or 0, tracked = true }
@@ -101,57 +128,60 @@ function E.Snapshot()
     for _, b in ipairs(buffs) do
         if st.seal and b.norm == U.Norm(S.Name(st.seal)) and b.expires and b.expires > 0 then
             st.sealLeft = b.expires - st.now
+            if not b.tracked and not b.recalled then st.sealSrc = "read" end
         end
     end
-    -- Échos : nombre lisible, sinon nombre suivi (journal de combat ou
-    -- événements d'aura), sinon inconnu (pas d'échange conseillé à l'aveugle).
-    -- Echoes: readable count, else tracked count, else unknown.
+    -- Fin estimée dépassée mais sceau encore lu : durée restante inconnue
+    -- Estimated end passed but seal still read: remaining time unknown
+    if st.sealLeft and st.sealLeft < 0 then st.sealLeft = nil end
+    st.src.seal = st.seal and (st.sealSrc or "read") or (unread and "unknown" or "read")
+    -- Échos (Courroux descellé) : jamais inventés / echoes: never made up
     local n, hiddenCount, echoInst = echoCount(buffs)
+    local conf
     if not unread and not hiddenCount then
-        st.echo, st.echoKnown, st.echoSource = n, true, "read"
-        if T and n == 0 then T.echo.inst, T.echo.count, T.echo.source = nil, 0, "read" end
-    else
-        local tc = T and T.EchoCount(st.now)
-        -- Écho visible mais d'une autre instance que celle suivie : inconnu
-        -- Visible echo from another instance than the tracked one: unknown
-        if tc and hiddenCount and echoInst and T.echo.inst ~= echoInst then tc = nil end
-        -- « 0 lu avant le combat » sans instance suivie : un nouvel écho ne
-        -- serait pas vu → inconnu / "0 read before combat" with no tracked
-        -- instance: a new echo would go unseen → unknown
-        -- Lecture refusée : seul un écho retrouvé (instance suivie) compte ;
-        -- un « aucun écho » du jeu en combat n'est pas fiable (vu en 0.4.0 :
-        -- 3 échos à l'écran, le jeu répondait « aucun »).
-        -- Read refused: only a found echo (tracked instance) counts; a "no
-        -- echo" answer in combat is unreliable.
-        if tc and unread and T.echo.inst == nil then tc = nil end
-        -- En combat, un nombre lu avant le combat est périmé dès le premier
-        -- coup : seul un compte tenu par les événements du combat vaut.
-        -- In combat a count read before the fight is stale after one swing.
-        if tc and unread and T.echo.source ~= "events" then tc = nil end
-        if tc and T.echo.inst == nil and not unread then
-            T.FindEcho()
-            if not T.findOk then tc = nil end
+        st.echo, conf = n, "confirmed"
+        if T then
+            T.echo.count, T.echo.conf, T.echo.source = n, "confirmed", "read"
+            if n == 0 then T.echo.inst = nil elseif echoInst then T.echo.inst = echoInst end
+            T.echo.at = st.now
         end
-        if tc then st.echo, st.echoKnown, st.echoSource = tc, true, T.echo.source
-        else st.echo, st.echoKnown, st.echoSource = 0, false, "unknown" end
+    else
+        local tc
+        if T then tc, conf = T.EchoCount(st.now) end
+        -- Écho visible d'une autre instance que celle suivie : inconnu
+        if tc and hiddenCount and echoInst and T.echo.inst ~= echoInst then tc, conf = nil, "unknown" end
+        -- Lecture refusée (combat) : seule une instance suivie par les
+        -- événements du combat compte ; « aucun écho » n'y est pas fiable.
+        -- Read refused: only an instance tracked by combat events counts.
+        if tc and unread and (T.echo.inst == nil or T.echo.source ~= "events") then tc, conf = nil, "unknown" end
+        st.echo, conf = tc or 0, tc and conf or "unknown"
     end
-    -- Courroux descellé (talent) et libération des échos après Piété
-    -- Unsealed Wrath (talent) and echo release after Righteousness
+    st.echoConf = conf
+    st.echoKnown = (conf == "confirmed")
+    st.echoMin = (conf == "minimum") and st.echo or nil
+    st.echoSource = st.echoKnown and ((T and T.echo.source) or "read") or (conf == "minimum" and "events" or "unknown")
     st.unsealed = T and T.HasUnsealed() or false
-    if T and st.seal == "righteousness" and T.casts.righteousness then
-        st.releasing = (st.now - T.casts.righteousness) < (T.Swing() + 0.2)
-    end
+    st.echoState = T and T.EchoState(st.now, st.seal) or "inactive"
+    st.src.echo = conf
     st.rf = S.HasSpellAura(buffs, "rf") and true or false
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
-    st.forbearance = S.HasEffect(pdebuffs, "forbearance") and true or false
+    -- Longanimité : lue, sinon suivie depuis tes lancements (Bouclier divin,
+    -- Protection divine, Rempart de templier). / Forbearance: read, else tracked.
+    local fRead = S.HasEffect(pdebuffs, "forbearance") and true or false
+    local fTracked = T and T.Forbearance(st.now) or false
+    st.forbearance = fRead or fTracked
+    st.src.forbearance = fRead and "read" or (fTracked and "tracked" or ((S.hidden.playerHARMFUL or {}).failed and "unknown" or "read"))
+    -- Défensif déjà actif (pas de doublon) / defensive already active
+    st.defActive = false
+    for k in pairs(T and T.DEFENSIVES or {}) do
+        if S.HasSpellAura(buffs, k) or (T and T.Active(k, st.now)) then st.defActive = k; break end
+    end
     -- Débuff à retirer par Épuration / debuff to remove with Cleanse
     st.dispel = S.Known("cleanse") and S.Dispellable("player") or false
     st.aura = false
     for _, k in ipairs(AURAS) do if S.HasSpellAura(buffs, k) then st.aura = true; break end end
     st.blessing = false
     for _, k in ipairs(BLESSINGS) do if S.HasSpellAura(buffs, k, true) then st.blessing = true; break end end
-    -- Noms cachés : dernier état lu en clair pour l'aura, la bénédiction et la Fureur
-    -- Hidden names: last plainly read state for aura, blessing and Righteous Fury
     if unread then
         local last = E.lastPlain or {}
         st.aura = st.aura or last.aura or false
@@ -164,13 +194,13 @@ function E.Snapshot()
     local t = { exists = safe(UnitExists, "target") and true or false }
     if t.exists then
         local dead = safe(UnitIsDeadOrGhost, "target") or safe(UnitIsDead, "target")
+        t.dead = dead and true or false
         t.hostile = (not dead) and (safe(UnitCanAttack, "player", "target") and true or false)
         -- Vie de la cible inconnue (secrète) : nil ; Marteau de courroux reste
         -- alors décidé par le jeu (sort utilisable seulement sous 20 %).
-        -- Unknown (secret) target health: nil; Hammer of Wrath then relies on
-        -- the game's own usability check (usable below 20 % only).
         t.hp = pct(safe(UnitHealth, "target"), safe(UnitHealthMax, "target"))
         local class = safe(UnitClassification, "target") or "normal"
+        t.boss = (class == "worldboss")
         local tmax, pmax = tonumber(safe(UnitHealthMax, "target")) or 0, tonumber(safe(UnitHealthMax, "player")) or 1
         t.long = (class == "elite" or class == "rareelite" or class == "worldboss" or class == "rare") or (tmax >= 2.5 * pmax)
         local ctype = U.Norm(safe(UnitCreatureType, "target") or "") or ""
@@ -178,56 +208,257 @@ function E.Snapshot()
         t.holy = t.undead or t.demon
         t.humanoid = (ctype == "humanoid" or ctype == "humanoïde")
         local tdebuffs = S.Auras("target", "HARMFUL")
-        -- Debuffs cachés en combat : ceux que tes Jugements viennent de poser
-        -- Hidden debuffs: those your Judgements just applied
-        local function tracked(name) return T and T.Debuff(name, st.now) or false end
+        local function tracked(name) if T then return T.Debuff(name, st.now) end return false end
         t.jotc = (S.HasEffect(tdebuffs, "jotc") or tracked("jotc")) and true or false
         t.jow = (S.HasEffect(tdebuffs, "jow") or tracked("jow")) and true or false
         t.debuffed = t.jotc or t.jow
-        t.stunned = (S.HasSpellAura(tdebuffs, "justice") or S.HasSpellAura(tdebuffs, "repentance") or tracked("stun")) and true or false
+        -- Étourdissement : lu = sûr ; déduit d'un lancement = supposé
+        -- Stun: read = sure; deduced from a cast = assumed
+        local stunRead = (S.HasSpellAura(tdebuffs, "justice") or S.HasSpellAura(tdebuffs, "repentance")) and true or false
+        local stunTracked = tracked("stun")
+        t.stunned = stunRead or (stunTracked and true or false)
+        t.stunSrc = stunRead and "read" or (stunTracked and "assumed" or nil)
         st.hidden.target = (S.hidden.targetHARMFUL or {}).names or false
         t.targeted = safe(UnitExists, "targettarget") and true or false
-        t.onMe = t.targeted and (safe(UnitIsUnit, "targettarget", "player") and true or false)
+        if t.targeted then
+            local me = U.Plain(select(2, pcall(UnitIsUnit, "targettarget", "player")))
+            if me == true or me == false then t.onMe = me end
+        end
+        t.threat = E.Threat(t)
     end
     st.t = t
     st.judgementReady = S.Ready("judgement", st.now)
     st.judgementSoon = S.Remaining("judgement", st.now) <= 1.5
     st.hidden.cooldowns = T and T.hidden.cooldowns or false
+    st.cds = {}
     return st
 end
 
 -- -----------------------------------------------------------------------------
--- Évaluation / evaluation
--- Renvoie la règle « maintenant », la règle « ensuite » et les alertes.
--- Returns the "now" rule, the "next" rule and alerts.
+-- Profil du personnage (niveau, talents connus) / character profile
 -- -----------------------------------------------------------------------------
+function E.Profile()
+    return {
+        command = S.Known("command"), righteousness = S.Known("righteousness"), fury = S.Known("fury"),
+        unsealed = ns.Tracker and ns.Tracker.HasUnsealed() or false, holyShield = S.Known("holyShield"),
+        bulwark = S.Known("bulwark"), swift = S.Known("swift"), repentance = S.Known("repentance"),
+    }
+end
+
+-- Boutons réellement posés sur la barre d'une situation (sorts connus, dans
+-- l'ordre, 8 au plus) : seule source pour la barre et le moteur.
+-- Buttons actually placed on a situation bar: single source for bar and engine.
+function E.SlotsOf(sit)
+    local list = {}
+    if not sit then return list end
+    for _, k in ipairs(sit.slots) do
+        if S.Known(k) and #list < (SIT.NSLOTS or 8) then list[#list + 1] = k end
+    end
+    return list
+end
+
+-- -----------------------------------------------------------------------------
+-- Vérification d'une règle / rule check
+-- Renvoie nil (règle hors sujet : sort absent de la barre) ou un verdict :
+--   ok, unknowns (à vérifier par le joueur), why (rejet), loud (rejet à
+--   montrer : recharge, mana, portée, sort non appris).
+-- -----------------------------------------------------------------------------
+local RANGE_WORD = { out = "hors de portée" }
+
+local function cdOf(st, key)
+    local c = st.cds and st.cds[key]
+    if not c then
+        c = S.CdState(key, st.now)
+        if st.cds then st.cds[key] = c end
+    end
+    return c
+end
+
+function E.Check(r, st, onBar, ignoreCond)
+    local key = r[1]
+    if not onBar[key] then return nil end
+    local v = { ok = false, unknowns = {} }
+    if not S.Known(key) then v.why, v.loud = "pas encore appris", true; return v end
+    if not r.solo and not st.t.hostile then v.why = "pas de cible ennemie"; return v end
+    if st.used and st.used[key] then v.why = "vient d'être lancé"; return v end
+    local forced = st.ready and st.ready[key]
+    if not forced then
+        local c = (st.cooling and st.cooling[key]) and { state = "cooling", confirmed = true } or cdOf(st, key)
+        if c.state == "cooling" then
+            v.why, v.loud = c.confirmed and "en recharge" or "en recharge (estimée)", true
+            return v
+        elseif c.state == "unknown" then
+            v.unknowns[#v.unknowns + 1] = "recharge inconnue"
+        elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= nil then
+            v.unknowns[#v.unknowns + 1] = "recharge estimée"
+        end
+    end
+    if not st.simulated then
+        local usable, noMana = S.Usable(key)
+        if noMana then v.why, v.loud = "mana insuffisant", true; return v end
+        if not usable then v.why, v.loud = "inutilisable maintenant", true; return v end
+    end
+    local e = S.CATALOG[key]
+    local kind = e and e.range
+    if kind and kind ~= "self" and kind ~= "help" then
+        if not st.t.hostile then v.why = "pas de cible ennemie"; return v end
+        local rs = S.RangeState(key)
+        if rs == "out" then
+            v.why, v.loud = (kind == "aoe") and "aucun ennemi au contact" or RANGE_WORD.out, true
+            return v
+        elseif rs == "unknown" then
+            v.unknowns[#v.unknowns + 1] = (kind == "aoe") and "ennemis au contact non vérifiés" or "portée inconnue"
+        end
+    end
+    if r[2] and not ignoreCond then
+        local ok, res, note = pcall(r[2], st)
+        if not ok then
+            if ns.Diag then ns.Diag.Error("règle " .. key, res) end
+            v.why = "erreur de règle"
+            return v
+        end
+        if not res then v.why = "pas nécessaire maintenant"; return v end
+        if res == "maybe" then v.unknowns[#v.unknowns + 1] = note or "condition non vérifiable" end
+    end
+    if r.unverified then v.unknowns[#v.unknowns + 1] = r.unverified end
+    v.ok = true
+    return v
+end
+
+local function makeRec(r, v, extra)
+    extra = extra or {}
+    local reason = extra.reason or r[3]
+    local rec = { r[1], nil, reason, key = r[1], reason = reason, goal = r.goal, step = extra.step, stepPos = extra.stepPos,
+        unknowns = v.unknowns, rejected = extra.rejected or {}, alternatives = {} }
+    rec.confidence = (#v.unknowns > 0) and "conditional" or "verified"
+    return rec
+end
+
+-- -----------------------------------------------------------------------------
+-- Simulation du premier sort pour « Ensuite » : l'état change (sceau posé,
+-- Jugement en recharge, debuff posé, étourdissement supposé…) ; le résultat
+-- est une anticipation, jamais une certitude.
+-- Simulates the first spell for "Next": an anticipation, never a certainty.
+-- -----------------------------------------------------------------------------
+function E.Simulate(st, key)
+    local T = ns.Tracker
+    local sim = setmetatable({}, { __index = st })
+    local t = {}
+    for k, v in pairs(st.t or {}) do t[k] = v end
+    sim.t = t
+    sim.simulated = true
+    sim.used = { [key] = true }
+    sim.cooling, sim.ready = {}, {}
+    for k, v in pairs(st.cooling or {}) do sim.cooling[k] = v end
+    sim.cooling[key] = true
+    sim.cds = st.cds
+    local e = S.CATALOG[key]
+    if e and e.seal then
+        sim.seal, sim.sealSrc = key, "simulated"
+        sim.sealLeft = (T and T.Duration(key)) or 30
+        if key == "righteousness" and st.seal == "command" and st.unsealed then sim.echoState = "releasing" end
+        if key == "command" then sim.echoState = st.unsealed and "unknown" or "inactive"; sim.echo = 0; sim.echoKnown = false end
+    end
+    if key == "judgement" then
+        sim.judgementReady, sim.judgementSoon = false, false
+        if st.seal == "crusader" then t.jotc, t.debuffed = true, true end
+        if st.seal == "wisdom" then t.jow, t.debuffed = true, true end
+    end
+    if key == "swift" then
+        sim.cooling.judgement = nil
+        sim.ready.judgement = true
+        sim.judgementReady, sim.judgementSoon = true, true
+    end
+    if key == "justice" or key == "repentance" then t.stunned, t.stunSrc = true, "assumed" end
+    if T and T.FORBEARANCE[key] then sim.forbearance = true end
+    if T and T.DEFENSIVES[key] then sim.defActive = key end
+    if key == "rf" then sim.rf = true end
+    if key == "holyShield" then sim.holyShield = true end
+    return sim
+end
+
+-- -----------------------------------------------------------------------------
+-- Évaluation / evaluation
+-- Renvoie la recommandation « maintenant », l'anticipation « ensuite » et les
+-- alertes. Une recommandation porte : sort, raison, étape d'enchaînement,
+-- confiance ("verified" = tout vérifié, "conditional" = à vérifier par le
+-- joueur), éléments non vérifiables, sorts plus prioritaires écartés et
+-- pourquoi, solutions de remplacement.
+-- Returns the "now" recommendation, the "next" anticipation and alerts.
+-- -----------------------------------------------------------------------------
+local function pick(sit, st, onBar, skip, rejected)
+    local SEQ = ns.Sequence
+    -- Étape d'enchaînement attendue : prioritaire si elle est possible
+    -- Expected sequence step: first if possible
+    if SEQ and not st.simulated then
+        local key, reason, idx, n, def = SEQ.Expected(st.now)
+        if key and onBar[key] and key ~= skip then
+            local rule
+            for _, r in ipairs(sit.rules) do if r[1] == key then rule = r; break end end
+            rule = rule or { key, nil, reason }
+            local v = E.Check(rule, st, onBar, true)
+            if v and v.ok then
+                if (key == "judgement") and st.t.stunSrc == "assumed" and (def.steps[1] == "justice" or def.steps[1] == "repentance") then
+                    v.unknowns[#v.unknowns + 1] = "étourdissement non confirmé"
+                end
+                return makeRec(rule, v, { reason = reason, step = def.label, stepPos = idx .. "/" .. n, rejected = rejected })
+            end
+        end
+    end
+    for _, r in ipairs(sit.rules) do
+        if r[1] ~= skip then
+            local v = E.Check(r, st, onBar)
+            if v then
+                if v.ok then return makeRec(r, v, { rejected = rejected }) end
+                if v.loud and rejected and #rejected < 4 then
+                    local dup = false
+                    for _, x in ipairs(rejected) do if x.key == r[1] then dup = true end end
+                    if not dup then rejected[#rejected + 1] = { key = r[1], why = v.why } end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 function E.Evaluate(sit, st)
     if not sit then return nil, nil, {} end
     local onBar = {}
-    for _, k in ipairs(sit.slots) do onBar[k] = true end
-    local now, nextR
-    for _, r in ipairs(sit.rules) do
-        local key = r[1]
-        if onBar[key] and S.Known(key) and (r.solo or st.t.hostile) and S.Ready(key, st.now) then
-            local usable = S.Usable(key)
-            local cond = r[2]
-            local okCond = true
-            if cond then
-                local ok, v = pcall(cond, st)
-                okCond = ok and v and true or false
-                if not ok and ns.Diag then ns.Diag.Error("règle " .. sit.id .. ":" .. key, v) end
-            end
-            if usable and okCond then
-                if not now then now = r
-                elseif key ~= now[1] then nextR = r; break end
-            end
+    for _, k in ipairs(E.SlotsOf(sit)) do onBar[k] = true end
+    local rejected = {}
+    local now = pick(sit, st, onBar, nil, rejected)
+    local nextR
+    if now then
+        local sim = E.Simulate(st, now.key)
+        -- Enchaînement : l'étape suivante d'abord / sequence: following step first
+        local SEQ = ns.Sequence
+        local afterKey, afterReason
+        if SEQ and now.step then afterKey, afterReason = SEQ.After() end
+        if afterKey and onBar[afterKey] then
+            local rule = { afterKey, nil, afterReason }
+            for _, r in ipairs(sit.rules) do if r[1] == afterKey then rule = r; break end end
+            local v = E.Check(rule, sim, onBar, true)
+            if v and v.ok then nextR = makeRec(rule, v, { reason = afterReason }) end
+        end
+        nextR = nextR or pick(sit, sim, onBar, now.key, nil)
+        if nextR then
+            nextR.confidence = "anticipated"
+            now.alternatives[1] = nextR.key
         end
     end
     local alerts = {}
     if sit.alerts then
-        local ok, err = pcall(sit.alerts, st, alerts)
+        local ok, err = pcall(sit.alerts, st, alerts, now)
         if not ok and ns.Diag then ns.Diag.Error("alertes " .. sit.id, err) end
     end
+    -- Tout ce qui est utile est hors de portée : le dire
+    -- Everything useful is out of range: say so
+    if not now and st.t.hostile then
+        local out = 0
+        for _, x in ipairs(rejected) do if x.why == "hors de portée" or x.why == "aucun ennemi au contact" then out = out + 1 end end
+        if out > 0 and out == #rejected then alerts[#alerts + 1] = { "Hors de portée : rapproche-toi de la cible", key = "range" } end
+    end
+    E.lastRejected = rejected
     return now, nextR, alerts
 end
 
@@ -236,6 +467,8 @@ end
 -- Protection : Rois si appris, sinon Sagesse ; aura de vindicte (menace), sinon dévotion.
 function E.Recommended(spec, st)
     local function first(list) for _, k in ipairs(list) do if S.Known(k) then return k end end end
+    -- Mana inconnu : pas de bascule sur la Sagesse (rien de supposé)
+    -- Unknown mana: no switch to Wisdom (nothing assumed)
     local mana = st and st.mana or 100
     local r = {}
     if spec == "prot" then
@@ -256,7 +489,7 @@ E.UTIL_ROLE = {
     retAura = "Aura de vindicte : dégâts sacrés à qui te frappe. L'aura du tank (menace).",
     devotion = "Aura de dévotion : armure en plus, si tu prends trop de dégâts.",
     concentration = "Aura de concentration : sorts moins interrompus.",
-    cleanse = "Épuration : retire un poison, une maladie ou un effet magique (toi ou l'allié ciblé).",
+    cleanse = "Épuration : retire un poison, une maladie ou un effet magique sur toi ; Maj + clic : sur l'allié ciblé.",
     bop = "Bénédiction de protection : immunité physique 10 s sur un allié (pas sur un combattant au corps à corps).",
     loh = "Imposition des mains : soin complet, vide ton mana. Longue recharge.",
     rf = "Fureur vertueuse : plus de menace avec les sorts sacrés. Toujours active en tank.",
@@ -294,12 +527,25 @@ end
 function E.DetectSpec()
     local prot, ret = tabPoints(2), tabPoints(3)
     E.talents = { prot = prot, ret = ret }
-    if prot > ret then return "prot" end
+    if prot > 0 or ret > 0 then
+        E.specSource = "talents"
+        if prot > ret then return "prot" end
+        return "ret"
+    end
+    -- Talents illisibles (vu sur Forever : 0/0) : sorts de talent connus
+    -- Unreadable talents (seen on Forever: 0/0): known talent spells
+    local p = (S.Known("holyShield") and 1 or 0) + (S.Known("bulwark") and 1 or 0) + (S.Known("swift") and 1 or 0)
+    local r = (S.Known("command") and 1 or 0) + (S.Known("repentance") and 1 or 0)
+    if p > r then E.specSource = "sorts"; return "prot" end
+    if r > 0 then E.specSource = "sorts"; return "ret" end
+    E.specSource = "défaut"
     return "ret"
 end
 
 function E.Spec()
     local pref = ns.db and ns.db.spec or "auto"
-    if pref == "ret" or pref == "prot" then return pref end
-    return E.DetectSpec()
+    local spec = (pref == "ret" or pref == "prot") and pref or E.DetectSpec()
+    if E.lastSpec and E.lastSpec ~= spec then ns.Fire("SPEC_CHANGED", spec) end
+    E.lastSpec = spec
+    return spec
 end
