@@ -527,13 +527,17 @@ function S.CdState(key, now)
     end
     local rem = T and T.Remaining(key, now) or 0
     if rem > 0 or (T and T.casts[key]) then
+        -- Lancement attribué sans certitude : jamais confirmé
+        if T.uncertain[key] and T.uncertain[key] == T.casts[key] then src = "uncertain" end
         return { state = rem <= 0.25 and "ready" or "cooling", source = src, confirmed = false, remaining = rem }
     end
     -- Jamais lancé depuis le chargement : disponible seulement si le suivi
     -- couvre toute la recharge (chargement plus ancien que la recharge, aucun
     -- lancement non identifié) ; sinon recharge non lisible.
     -- Never cast since load: ready only if tracking covers the whole cooldown.
-    local covered = T and T.since and (now - T.since) > math.max(dur, 1.6) and not T.TrackingGap(now)
+    -- Un lancement non identifié pendant toute la durée de la recharge (pas
+    -- seulement 60 s) empêche de présumer le sort disponible (0.5.0-rc.3).
+    local covered = T and T.since and (now - T.since) > math.max(dur, 1.6) and not T.TrackingGap(now, math.max(dur, 60))
     return { state = "ready", source = covered and "idle" or "unreadable", confirmed = false, remaining = 0 }
 end
 

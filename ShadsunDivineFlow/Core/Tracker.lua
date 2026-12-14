@@ -197,10 +197,12 @@ function T.CheckSignature()
     if saved then
         l.cd, l.dur = type(saved.cd) == "table" and saved.cd or {}, type(saved.dur) == "table" and saved.dur or {}
         l.echoId, l.echoName = saved.echoId, saved.echoName
+        T.echoSeenAt = nil
         T.restored = (T.restored or 0) + 1
         if ns.Recorder then ns.Recorder.Log("data", "Données apprises de cette configuration retrouvées") end
     else
         l.cd, l.dur, l.echoId, l.echoName = {}, {}, nil, nil
+        T.echoSeenAt = nil
         T.invalidated = (T.invalidated or 0) + 1
         if ns.Recorder then ns.Recorder.Log("data", "Données apprises effacées : sorts ou talents changés") end
     end
@@ -249,10 +251,12 @@ function T.Seal(now)
     return T.seal, T.sealExp
 end
 
-function T.OnCast(key, now)
+T.uncertain = {}   -- clé → lancement attribué sans certitude / uncertain attribution
+function T.OnCast(key, now, uncertain)
     if not key then return end
     now = now or GetTime()
     T.casts[key] = now
+    T.uncertain[key] = uncertain and now or nil
     T.history[#T.history + 1] = string.format("%.1f %s", now, key)
     if #T.history > 8 then table.remove(T.history, 1) end
     if T.CdDuration(key) > 1.6 then T.cdStart[key] = now end
@@ -313,9 +317,13 @@ function T.Forbearance(now)
 end
 
 -- Défensif actif d'après son lancement et sa durée / defensive active from its cast
+T.voided = {}      -- clé → lancement démenti par une lecture fiable / cast voided by a reliable read
+function T.Void(key) T.voided[key] = T.casts[key] end
+
 function T.Active(key, now)
     local at = T.casts[key]
     if not at then return false end
+    if T.voided[key] and T.voided[key] == at then return false end
     local dur = T.Duration(key)
     return dur > 0 and ((now or GetTime()) - at) < dur
 end
@@ -434,13 +442,29 @@ T.auraStats = { events = 0, combat = 0, added = 0, updated = 0, removed = 0, unr
 T.echoLog = {}
 -- Talent Courroux descellé connu ? (sort du talent, ou écho déjà vu)
 -- Unsealed Wrath known? (talent spell, or an echo already seen)
-function T.HasUnsealed()
+-- 0.5.0-rc.3 : état du talent, sans tenir un ancien identifiant pour preuve
+--   confirmed : IsPlayerSpell vrai, ou écho lu en clair depuis le chargement
+--               dans la configuration actuelle ;
+--   absent    : IsPlayerSpell répond faux (en clair) ;
+--   possible  : IsPlayerSpell illisible ou absent, identifiant d'écho appris ;
+--   unknown   : rien de vérifiable.
+-- Talent state; an old learned echo ID is never proof by itself.
+function T.UnsealedState()
     local id = S.EFFECTS.unsealed and S.EFFECTS.unsealed.id
     if id and IsPlayerSpell then
         local ok, v = pcall(IsPlayerSpell, id)
-        if ok and U.Plain(v) then return true end
+        if ok then v = U.Plain(v) else v = nil end
+        if v == true then return "confirmed" end
+        if v == false then return "absent" end
     end
-    return learned().echoId ~= nil
+    if T.echoSeenAt then return "confirmed" end
+    if learned().echoId ~= nil then return "possible" end
+    return "unknown"
+end
+
+function T.HasUnsealed()
+    local s_ = T.UnsealedState()
+    return s_ == "confirmed" or s_ == "possible"
 end
 
 -- Durée d'un coup de l'arme principale (secours 3 s) / main-hand swing time
@@ -694,13 +718,46 @@ end
 -- UNIT_SPELLCAST_SENT; only SUCCEEDED confirms. Failures clear attempts.
 -- -----------------------------------------------------------------------------
 T.ATTEMPT_WINDOW = 1.5
-T.castStats = { attempts = 0, success = 0, failed = 0, secretIds = 0, fromAttempt = 0 }
+T.castStats = { attempts = 0, success = 0, failed = 0, secretIds = 0, fromAttempt = 0, uncertain = 0 }
+-- 0.5.0-rc.3 : plusieurs tentatives en attente (lancements rapprochés),
+-- chacune avec son GUID quand il est lisible. Une tentative sans GUID ne
+-- remplace jamais une tentative du même sort qui en a un. Une association
+-- sans GUID des deux côtés n'est jamais certaine.
+-- Several pending attempts, each with its GUID when readable; a GUID-less
+-- attempt never replaces one with a GUID; association without matching
+-- GUIDs is never certain.
+T.attempts = {}
+
+local function prune(now)
+    local keep = {}
+    for _, a in ipairs(T.attempts) do if now - a.at <= T.ATTEMPT_WINDOW then keep[#keep + 1] = a end end
+    while #keep > 6 do table.remove(keep, 1) end
+    T.attempts = keep
+end
 
 function T.Attempt(key, origin, guid)
-    if not key then return end
-    T.attempt = { key = key, at = GetTime(), origin = origin or "bar", guid = guid }
-    T.castStats.attempts = T.castStats.attempts + 1
-    if ns.Recorder then ns.Recorder.Log("attempt", "Tentative : %s (%s)", key, origin or "bar") end
+    local now = GetTime()
+    prune(now)
+    if guid then
+        for _, a in ipairs(T.attempts) do
+            if a.guid == guid then a.key, a.origin = key, origin or a.origin; return end
+        end
+    elseif key then
+        for _, a in ipairs(T.attempts) do
+            if a.key == key and a.guid then return end      -- plus précise déjà là / more precise one kept
+        end
+    end
+    T.attempts[#T.attempts + 1] = { key = key, at = now, origin = origin or "bar", guid = guid }
+    T.attempt = T.attempts[#T.attempts]
+    if key then
+        T.castStats.attempts = T.castStats.attempts + 1
+        if ns.Recorder then ns.Recorder.Log("attempt", "Tentative : %s (%s)", key, origin or "bar") end
+    end
+end
+
+local function removeAttempt(x)
+    for i, a in ipairs(T.attempts) do if a == x then table.remove(T.attempts, i); break end end
+    if T.attempt == x then T.attempt = T.attempts[#T.attempts] end
 end
 
 -- Clé d'un emplacement de barre du jeu (sort ou macro) / key of a game bar slot
@@ -718,37 +775,50 @@ function T.KeyOfAction(slot)
     return nil
 end
 
--- Suivi incomplet : un lancement réussi n'a pas pu être identifié
--- Incomplete tracking: a successful cast could not be identified
-function T.TrackingGap(now)
-    return T.gapAt ~= nil and ((now or GetTime()) - T.gapAt) < 60
+-- Suivi incomplet : un lancement réussi n'a pas pu être identifié avec
+-- certitude dans la fenêtre donnée (60 s par défaut ; la durée de la recharge
+-- pour juger d'un sort jamais lancé). / Incomplete tracking within a horizon.
+function T.TrackingGap(now, horizon)
+    return T.gapAt ~= nil and ((now or GetTime()) - T.gapAt) < (horizon or 60)
 end
 
 function T.OnSpellcast(unitTarget, castGUID, spellId)
     if unitTarget ~= "player" then return end
-    local key
+    local now = GetTime()
+    prune(now)
+    local key, uncertain
     local guid = U.Plain(castGUID)
     if issecretvalue and issecretvalue(spellId) then
         T.hidden.cast = true
         T.castStats.secretIds = T.castStats.secretIds + 1
-        local a = T.attempt
-        -- Une tentative ne vaut que pour le même lancement : même GUID quand
-        -- les deux sont lisibles, et dans la fenêtre de 1,5 s (0.5.0-rc.2).
-        -- An attempt only matches the same cast: same GUID when readable.
-        local match = a and GetTime() - a.at <= T.ATTEMPT_WINDOW and not (a.guid and guid and a.guid ~= guid)
-        if match then
-            key = a.key; T.castStats.fromAttempt = T.castStats.fromAttempt + 1
-            T.attempt = nil
-        else
-            T.gapAt = GetTime()
+        local found
+        if guid then
+            for _, a in ipairs(T.attempts) do if a.guid == guid then found = a end end
         end
+        if found then
+            key, uncertain = found.key, found.linked and true or false
+            removeAttempt(found)
+        elseif #T.attempts > 0 then
+            -- Pas de GUID commun : la tentative la plus récente sans GUID
+            -- différent ; association incertaine. / No common GUID: uncertain.
+            for i = #T.attempts, 1, -1 do
+                local a = T.attempts[i]
+                if not (a.guid and guid and a.guid ~= guid) then found = a; break end
+            end
+            if found then key, uncertain = found.key, true; removeAttempt(found) end
+        end
+        if key then T.castStats.fromAttempt = T.castStats.fromAttempt + 1 end
+        if not key or uncertain then T.gapAt = now end
     else
         key = T.KeyOfSpell(spellId)
-        local a = T.attempt
-        if a and (a.key == key or (a.guid and guid and a.guid == guid)) then T.attempt = nil end
+        for i = #T.attempts, 1, -1 do
+            local a = T.attempts[i]
+            if (guid and a.guid == guid) or (not a.guid and a.key == key) then removeAttempt(a) end
+        end
     end
     if key then
         T.castStats.success = T.castStats.success + 1
+        if uncertain then T.castStats.uncertain = T.castStats.uncertain + 1 end
         -- Piété lancée sous Autorité avec des échos : libération en attente
         -- Righteousness cast over Command with echoes: release pending
         if key == "righteousness" and T.seal == "command" and T.HasUnsealed()
@@ -757,17 +827,24 @@ function T.OnSpellcast(unitTarget, castGUID, spellId)
         elseif key ~= "righteousness" and S.CATALOG[key] and S.CATALOG[key].seal then
             T.release = nil
         end
-        T.OnCast(key)
+        T.OnCast(key, now, uncertain)
     end
 end
 
 -- Échec ou interruption : la tentative ne compte pas / failure clears the attempt
-function T.OnSpellFailed(unitTarget, _, spellId)
+function T.OnSpellFailed(unitTarget, castGUID, spellId)
     if unitTarget ~= "player" then return end
-    local key = (not (issecretvalue and issecretvalue(spellId))) and T.KeyOfSpell(spellId) or (T.attempt and T.attempt.key)
+    local guid = U.Plain(castGUID)
+    local key = (not (issecretvalue and issecretvalue(spellId))) and T.KeyOfSpell(spellId) or nil
     T.castStats.failed = T.castStats.failed + 1
+    for i = #T.attempts, 1, -1 do
+        local a = T.attempts[i]
+        if (guid and a.guid == guid) or (key and a.key == key and not (a.guid and guid)) then
+            key = key or a.key
+            removeAttempt(a)
+        end
+    end
     T.lastFail = { key = key, at = GetTime() }
-    if T.attempt and (key == nil or T.attempt.key == key) then T.attempt = nil end
     if key and ns.Sequence then ns.Sequence.OnFail(key) end
     if ns.Recorder then ns.Recorder.Log("fail", "Échec ou interruption : %s", tostring(key)) end
 end
@@ -776,13 +853,18 @@ function T.OnSpellSent(unitTarget, _, castGUID, spellId)
     if unitTarget ~= "player" then return end
     local guid = U.Plain(castGUID)
     if issecretvalue and issecretvalue(spellId) then
-        -- Sort caché mais GUID lisible : rattaché à la tentative en cours
-        local a = T.attempt
-        if a and not a.guid and guid and GetTime() - a.at <= T.ATTEMPT_WINDOW then a.guid = guid end
+        -- Sort caché mais GUID lisible : rattaché (sans certitude) à la
+        -- tentative la plus récente sans GUID. / Linked, without certainty.
+        for i = #T.attempts, 1, -1 do
+            local a = T.attempts[i]
+            if not a.guid and guid then a.guid, a.linked = guid, true; return end
+        end
+        if guid then T.Attempt(nil, "envoi", guid) end
         return
     end
-    local key = T.KeyOfSpell(spellId)
-    if key then T.Attempt(key, "envoi", guid) end
+    -- Sort non catalogué : gardé aussi, pour qu'il ne soit pas confondu
+    -- Non-catalogued spell kept too, so it is never mistaken for another
+    T.Attempt(T.KeyOfSpell(spellId), "envoi", guid)
 end
 
 -- Observation des lancements hors de la barre Divine Flow (lecture seule)
