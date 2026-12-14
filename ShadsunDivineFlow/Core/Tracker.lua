@@ -185,11 +185,33 @@ function T.CheckSignature()
     local sig = T.Signature()
     if l.sig == nil then l.sig = sig; return false end
     if l.sig == sig then return false end
+    -- 0.5.0-rc.2 : données gardées par signature (double spécialisation :
+    -- celles de l'autre spécialisation reviennent au changement suivant).
+    -- Data kept per signature (dual spec: restored when switching back).
+    l.sets = type(l.sets) == "table" and l.sets or {}
+    l.seq = (tonumber(l.seq) or 0) + 1
+    l.sets[l.sig] = { cd = l.cd, dur = l.dur, echoId = l.echoId, echoName = l.echoName, seq = l.seq }
+    local saved = l.sets[sig]
+    l.sets[sig] = nil
     l.sig = sig
-    wipe(l.cd); wipe(l.dur)
-    l.echoId, l.echoName = nil, nil
-    T.invalidated = (T.invalidated or 0) + 1
-    if ns.Recorder then ns.Recorder.Log("data", "Données apprises effacées : sorts ou talents changés") end
+    if saved then
+        l.cd, l.dur = type(saved.cd) == "table" and saved.cd or {}, type(saved.dur) == "table" and saved.dur or {}
+        l.echoId, l.echoName = saved.echoId, saved.echoName
+        T.restored = (T.restored or 0) + 1
+        if ns.Recorder then ns.Recorder.Log("data", "Données apprises de cette configuration retrouvées") end
+    else
+        l.cd, l.dur, l.echoId, l.echoName = {}, {}, nil, nil
+        T.invalidated = (T.invalidated or 0) + 1
+        if ns.Recorder then ns.Recorder.Log("data", "Données apprises effacées : sorts ou talents changés") end
+    end
+    -- 4 configurations gardées au plus / at most 4 kept
+    local n, oldest, oldKey = 0, math.huge, nil
+    for k, v in pairs(l.sets) do
+        n = n + 1
+        local q = type(v) == "table" and tonumber(v.seq) or 0
+        if q < oldest then oldest, oldKey = q, k end
+    end
+    if n > 4 and oldKey then l.sets[oldKey] = nil end
     return true
 end
 
@@ -218,7 +240,12 @@ end
 -- -----------------------------------------------------------------------------
 function T.Seal(now)
     if not T.seal then return nil end
-    if T.sealExp and T.sealExp > 0 and (now or GetTime()) > T.sealExp then T.seal, T.sealExp, T.sealInst = nil, nil, nil end
+    if T.sealExp and T.sealExp > 0 and (now or GetTime()) > T.sealExp then
+        -- Fin estimée dépassée : gardée pour ne pas repartir à +30 s au relevé
+        -- suivant (0.5.0-rc.2). / Kept so the next scan does not restart it.
+        T.sealLast = { key = T.seal, exp = T.sealExp, castAt = T.casts[T.seal] }
+        T.seal, T.sealExp, T.sealInst = nil, nil, nil
+    end
     return T.seal, T.sealExp
 end
 
@@ -338,7 +365,11 @@ function T.Remember(instance, a)
         local src = exp and "read" or nil
         if not exp then
             local dur = T.Duration(key)
+            local last = T.sealLast
             if T.seal == key and T.sealExp and T.sealExp > 0 then exp, src = T.sealExp, T.sealSrc or "estimated"
+            elseif last and last.key == key and T.casts[key] == last.castAt then
+                -- Même sceau, aucun nouveau lancement : l'estimation reste dépassée
+                exp, src = last.exp, "expired-estimate"
             elseif dur > 0 then exp, src = GetTime() + dur, "estimated" end
         end
         T.seal, T.sealExp, T.sealInst, T.sealSrc = key, exp or 0, instance, src or "estimated"
@@ -538,13 +569,33 @@ local function resync(e, now)
     end
 end
 
--- Consommation des échos observée / echo consumption observed
-local function consumed(now)
-    local r = T.release
-    if r and not r.done then
-        r.done, r.doneAt = "consumed", now
-        if ns.Recorder then ns.Recorder.Log("echo", "Consommation des échos confirmée (aura retirée)") end
+-- Retrait observé de l'aura de l'écho : la cause est déduite sans jamais
+-- affirmer qu'un coup a touché (0.5.0-rc.2) :
+--   expired          : retrait à la fin lue de l'aura, ou 15 s après la
+--                      dernière mise à jour vue (expiration naturelle) ;
+--   consumed         : retrait AVANT la fin lue de l'aura, pendant une
+--                      libération (seule une consommation retire les échos
+--                      plus tôt d'après le talent) ;
+--   consumedAssumed  : retrait tôt pendant une libération, fin non lue ;
+--   disappeared      : retrait sans libération en cours.
+-- Echo aura removal: cause deduced, never claiming a hit landed.
+local function gone(e, now)
+    local cause
+    if e.exp then
+        cause = (now < e.exp - 1) and "early-known" or "expired"
+    elseif now - (e.at or now) >= T.ECHO_DUR - 0.5 then
+        cause = "expired"
+    else
+        cause = "early-unknown"
     end
+    local r = T.release
+    local result
+    if cause == "expired" then result = "expired"
+    elseif r and not r.done then result = (cause == "early-known") and "consumed" or "consumedAssumed"
+    else result = "disappeared" end
+    T.echoGone = { cause = result, at = now }
+    if r and not r.done then r.done, r.doneAt = result, now end
+    if ns.Recorder then ns.Recorder.Log("echo", "Écho retiré : %s", result) end
 end
 
 function T.OnUnitAura(unitTarget, info)
@@ -564,8 +615,8 @@ function T.OnUnitAura(unitTarget, info)
     if #added + #updated + #removed == 0 then st.unreadable = st.unreadable + 1 end
     local before, beforeConf = e.count, e.conf
     if e.inst and has(removed, e.inst) then
-        e.inst, e.count, e.at, e.conf, e.source = nil, 0, now, "confirmed", "events"
-        consumed(now)
+        gone(e, now)
+        e.inst, e.count, e.at, e.conf, e.source, e.exp = nil, 0, now, "confirmed", "events", nil
     end
     if #added > 0 then
         local inst, a = T.FindEcho()
@@ -573,6 +624,8 @@ function T.OnUnitAura(unitTarget, info)
         if inst and has(added, inst) then
             local c = plainCount(a)
             e.inst, e.at, e.source = inst, now, "events"
+            local x = a and U.Plain(a.expirationTime)
+            e.exp = (type(x) == "number" and x > 0) and x or nil
             if c then e.count, e.conf = c, "confirmed" else e.count, e.conf = 1, "minimum" end
         end
     end
@@ -581,6 +634,9 @@ function T.OnUnitAura(unitTarget, info)
         local c = plainCount(a)
         if c then e.count, e.conf = c, "confirmed"
         else e.count, e.conf = math.max(1, e.count or 0), "minimum" end
+        -- Fin relue si lisible, sinon inconnue (une charge en plus peut la repousser)
+        local x = a and U.Plain(a.expirationTime)
+        e.exp = (type(x) == "number" and x > 0) and x or nil
         e.at, e.source = now, "events"
     end
     if e.count ~= before or e.conf ~= beforeConf then logEcho(e.source) end
@@ -615,7 +671,8 @@ function T.EchoState(now, seal)
     local r = T.release
     if r then
         if seal ~= "righteousness" then T.release = nil
-        elseif r.done == "consumed" then return "consumed"
+        elseif r.done == "consumed" or r.done == "consumedAssumed" or r.done == "expired" then return r.done
+        elseif r.done == "disappeared" then return "consumedAssumed"
         elseif not r.inst then return "consumeUnknown"
         elseif now - r.at > T.ECHO_DUR + 1 then return "consumeUnknown"
         else return "releasing" end
@@ -639,9 +696,9 @@ end
 T.ATTEMPT_WINDOW = 1.5
 T.castStats = { attempts = 0, success = 0, failed = 0, secretIds = 0, fromAttempt = 0 }
 
-function T.Attempt(key, origin)
+function T.Attempt(key, origin, guid)
     if not key then return end
-    T.attempt = { key = key, at = GetTime(), origin = origin or "bar" }
+    T.attempt = { key = key, at = GetTime(), origin = origin or "bar", guid = guid }
     T.castStats.attempts = T.castStats.attempts + 1
     if ns.Recorder then ns.Recorder.Log("attempt", "Tentative : %s (%s)", key, origin or "bar") end
 end
@@ -661,18 +718,35 @@ function T.KeyOfAction(slot)
     return nil
 end
 
-function T.OnSpellcast(unitTarget, _, spellId)
+-- Suivi incomplet : un lancement réussi n'a pas pu être identifié
+-- Incomplete tracking: a successful cast could not be identified
+function T.TrackingGap(now)
+    return T.gapAt ~= nil and ((now or GetTime()) - T.gapAt) < 60
+end
+
+function T.OnSpellcast(unitTarget, castGUID, spellId)
     if unitTarget ~= "player" then return end
     local key
+    local guid = U.Plain(castGUID)
     if issecretvalue and issecretvalue(spellId) then
         T.hidden.cast = true
         T.castStats.secretIds = T.castStats.secretIds + 1
         local a = T.attempt
-        if a and GetTime() - a.at <= T.ATTEMPT_WINDOW then key = a.key; T.castStats.fromAttempt = T.castStats.fromAttempt + 1 end
+        -- Une tentative ne vaut que pour le même lancement : même GUID quand
+        -- les deux sont lisibles, et dans la fenêtre de 1,5 s (0.5.0-rc.2).
+        -- An attempt only matches the same cast: same GUID when readable.
+        local match = a and GetTime() - a.at <= T.ATTEMPT_WINDOW and not (a.guid and guid and a.guid ~= guid)
+        if match then
+            key = a.key; T.castStats.fromAttempt = T.castStats.fromAttempt + 1
+            T.attempt = nil
+        else
+            T.gapAt = GetTime()
+        end
     else
         key = T.KeyOfSpell(spellId)
+        local a = T.attempt
+        if a and (a.key == key or (a.guid and guid and a.guid == guid)) then T.attempt = nil end
     end
-    T.attempt = nil
     if key then
         T.castStats.success = T.castStats.success + 1
         -- Piété lancée sous Autorité avec des échos : libération en attente
@@ -698,11 +772,17 @@ function T.OnSpellFailed(unitTarget, _, spellId)
     if ns.Recorder then ns.Recorder.Log("fail", "Échec ou interruption : %s", tostring(key)) end
 end
 
-function T.OnSpellSent(unitTarget, _, _, spellId)
+function T.OnSpellSent(unitTarget, _, castGUID, spellId)
     if unitTarget ~= "player" then return end
-    if issecretvalue and issecretvalue(spellId) then return end
+    local guid = U.Plain(castGUID)
+    if issecretvalue and issecretvalue(spellId) then
+        -- Sort caché mais GUID lisible : rattaché à la tentative en cours
+        local a = T.attempt
+        if a and not a.guid and guid and GetTime() - a.at <= T.ATTEMPT_WINDOW then a.guid = guid end
+        return
+    end
     local key = T.KeyOfSpell(spellId)
-    if key then T.Attempt(key, "envoi") end
+    if key then T.Attempt(key, "envoi", guid) end
 end
 
 -- Observation des lancements hors de la barre Divine Flow (lecture seule)
@@ -724,6 +804,7 @@ local function installHooks()
 end
 
 ns.OnLogin(function()
+    T.since = GetTime()
     installHooks()
     ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, ...) T.OnSpellcast(...) end)
     ns.RegisterEvent("UNIT_SPELLCAST_SENT", function(_, ...) T.OnSpellSent(...) end)
