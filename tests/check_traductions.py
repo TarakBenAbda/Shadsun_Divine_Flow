@@ -30,11 +30,14 @@ IGNORE = {"[combat] show; hide", "HARMFUL|RAID", "%.1f %s", "%.1f %s=%d", "(x?)"
           "/sdf", "/divineflow", "Tarak Ben Abda", "démon", "humanoïde", "SecureActionButtonTemplate,BackdropTemplate",
           "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)",
           "/cast [@player] ", "/cast [mod:shift,@target,help,nodead][@player] ", "%s : étape %d/%d (%s)", "aucun (dernier : %s, %s)",
-          "autre enchaînement", "barre du jeu", "cible changée", "défaut", "délai dépassé", "fin du combat", "spécialisation changée", "échec de ", "mort", "envoi", "macro", "sorts", "talents"}
+          "autre enchaînement", "barre du jeu", "cible changée", "défaut", "délai dépassé", "fin du combat", "spécialisation changée", "échec de ", "mort", "envoi", "macro", "sorts", "talents",
+          "cible perdue", "menace reprise", "sceau changé", "situation changée", "un autre tank a la cible"}
 EXTRA = ["Bouton %d", "Utilitaire %d", "une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."]
 
 
 def displayed(s):
+    if re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.]+)?", s):
+        return False
     if s in IGNORE or not re.search(r"[A-Za-zÀ-ÿ]", s):
         return False
     if s.startswith("|") or "\\" in s or s.startswith("Interface"):
@@ -82,7 +85,7 @@ def required():
             src = re.sub(r"\[=\[.*?\]=\]", "", src, flags=re.S)       # extraits sécurisés
             # Lignes de l'enregistreur (journal en français, comme le diagnostic)
             # Recorder lines (French log, like the diagnostic)
-            src = re.sub(r"(?:Recorder\.Log|\blog)\([^\n]*", "", src)
+            src = re.sub(r"(?:Recorder\.Log|Recorder\.Change|\blog)\([^\n]*", "", src)
             for m in re.finditer(STR, src):
                 before = src[max(0, m.start() - 20):m.start()]
                 if SKIP_FIELD.search(before):
