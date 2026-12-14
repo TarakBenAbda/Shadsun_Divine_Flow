@@ -362,7 +362,7 @@ local function takeHead(parent)
 end
 
 -- Sections ouvertes par défaut / sections open by default
-UI.guideOpen = { when = true, idea = true, steps = true, watch = true, mistakes = true, without = true }
+UI.guideOpen = { when = true, idea = true, talents = true, steps = true, switch = true, watch = true, alternatives = true, limits = true, mistakes = true, without = true }
 
 -- Contenu affiché pour une situation : sections communes + sections propres
 -- Content shown for a situation: own sections, then common ones
