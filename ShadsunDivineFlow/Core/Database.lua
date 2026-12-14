@@ -12,7 +12,10 @@ local U = ns.U
 local DB = {}
 ns.DB = DB
 
-DB.SCHEMA = 1
+-- Schéma 2 (0.5.0) : enregistreur de combat (record), signature des données
+-- apprises (learned.sig, adoptée sans effacer au premier lancement).
+-- Schema 2 (0.5.0): combat recorder, signature of learned data.
+DB.SCHEMA = 2
 
 local DEFAULTS = {
     schema = DB.SCHEMA,
@@ -38,6 +41,7 @@ local DEFAULTS = {
     minimap = { hide = false, minimapPos = 215 },
     windows = {},
     scale = {},
+    record = { on = false },   -- enregistreur de combat (lignes, tampon circulaire)
 }
 
 -- Clés du brouillon 0.1.0 / 0.1.0 draft keys
@@ -62,6 +66,14 @@ local function migrate(db)
         db.spec = nil
         for _, k in ipairs(LEGACY) do db[k] = nil end
         if type(db.scale) ~= "table" then db.scale = nil end
+    end
+    -- 1 → 2 (0.4.x → 0.5.0) : rien n'est effacé. Positions, tailles, touches,
+    -- préférences et données apprises sont gardées ; la signature des données
+    -- apprises sera adoptée telle quelle au premier relevé du grimoire.
+    -- 1 → 2: nothing is wiped; the learned-data signature is adopted as is.
+    if (tonumber(db.schema) or 0) < 2 then
+        if type(db.learned) == "table" then db.learned.sig = nil end
+        if db.record ~= nil and type(db.record) ~= "table" then db.record = nil end
     end
     db.schema = DB.SCHEMA
 end
