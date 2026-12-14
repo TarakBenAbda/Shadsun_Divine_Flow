@@ -229,7 +229,7 @@ resetWorld()
 local okBoot, ns = pcall(boot, { point = "CENTER", x = 0, y = -190, hidden = false, spec = "prot", ret = 2, scale = 0.8 })
 check("Chargement complet (ordre du .toc, ADDON_LOADED, PLAYER_LOGIN)", okBoot, ns)
 if not okBoot then for _, r in ipairs(results) do rprint(r) end os.exit(1) end
-check("Réglages du brouillon 0.1.0 nettoyés (clés retirées, schéma 1, spécialisation automatique)", ns.db.point == nil and ns.db.ret == nil and ns.db.schema == 1
+check("Réglages du brouillon 0.1.0 nettoyés (clés retirées, schéma 2, spécialisation automatique)", ns.db.point == nil and ns.db.ret == nil and ns.db.schema == 2
     and ns.db.spec == "auto" and type(ns.db.scale) == "table")
 check("Brouillon en Protection : retour en automatique, Vindicte selon les talents", ns.Bar.spec == "ret")
 check("Barre complète construite (bouton Réglages, 8 boutons, textes)", _G.ShadsunDivineFlowBar and _G.ShadsunDivineFlowBar.config ~= nil
@@ -326,8 +326,8 @@ check("3 échos (Courroux descellé) : Sceau de piété conseillé", nowKey(ns) 
 check("3 échos : alerte au centre de l'écran", ns.Bar.alert:IsShown() and (ns.Bar.alert.text.__text or ""):find("3 échos") ~= nil)
 clearBuffs(); buff("Sceau de piété"); buff("Écho d'autorité", { count = 3 })
 tick(ns)
-check("Sous Piété avec échos : on attend le coup (pas de retour en Autorité)", nowKey(ns) ~= "command"
-    and (bar.infoText.__text or ""):find("Laisse partir un coup", 1, true) ~= nil)
+check("Sous Piété avec échos encore lus : on attend le coup (pas de retour en Autorité)", nowKey(ns) ~= "command"
+    and (bar.nextText.__text or ""):find("Attends ton prochain coup réussi", 1, true) ~= nil, bar.nextText.__text)
 clearBuffs(); buff("Sceau de piété")
 tick(ns)
 check("Échos dépensés : retour en Sceau d'autorité", nowKey(ns) == "command")
@@ -613,9 +613,9 @@ do
     st = ns.Bar.last.st
     local rbW = slotOf(ns, "righteousness")
     local txtW = ns.Bar.frame.nextText.__text or ""
-    check("Combat, charges cachées : 3e ligne « À 3 échos : appuie sur [icône] Sceau de piété », bouton Piété cliquable et vif, « Ensuite » en 4e ligne",
+    check("Combat, charges cachées : 3e ligne « Nombre d'échos indisponible : vérifie ton buff ; à 3, appuie sur [icône] Sceau de piété », bouton Piété cliquable et vif, « Ensuite » en 4e ligne",
         st.echoKnown == false and st.echo == 0 and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
-        and txtW:find("À 3 échos : appuie sur", 1, true) and txtW:find("|T", 1, true) and txtW:find("Sceau de piété", 1, true)
+        and txtW:find("Nombre d'échos indisponible : vérifie ton buff", 1, true) and txtW:find("|T", 1, true) and txtW:find("Sceau de piété", 1, true)
         and ns.Bar.frame.infoText.__text:find("Ensuite", 1, true)
         and ns.Bar.watchBtn:IsShown() and ns.Bar.watchBtn:GetAttribute("type") == "spell"
         and ns.Bar.watchBtn:GetAttribute("spell") == "Sceau de piété" and ns.Bar.watchBtn.__alpha == 1
@@ -628,12 +628,19 @@ do
     M.time = M.time + 1
     tick(ns)
     local relTxt = ns.Bar.frame.nextText.__text or ""
-    check("Après Piété : pas de retour immédiat en Autorité, « À surveiller : un coup sous Piété » (Autorité encadrée)",
-        ns.Bar.last.st.releasing and nowKey(ns) ~= "command" and relTxt:find("Un coup sous Piété, puis", 1, true) ~= nil and ns.Bar.watchBtn.__alpha < 1
+    check("Après Piété : pas de retour immédiat en Autorité, « Attends ton prochain coup réussi » (Autorité encadrée)",
+        ns.Bar.last.st.echoState == "releasing" and nowKey(ns) ~= "command" and relTxt:find("Attends ton prochain coup réussi, puis", 1, true) ~= nil and ns.Bar.watchBtn.__alpha < 1
         and ns.Bar.watch.watch == "command", relTxt)
     M.time = M.time + 2
     tick(ns)
-    check("Un coup d'arme plus tard (2,6 s) : « Remets le Sceau d'autorité »", not ns.Bar.last.st.releasing and nowKey(ns) == "command", nowKey(ns))
+    check("Un coup d'arme plus tard sans preuve : toujours en attente (la vitesse de l'arme ne prouve rien)",
+        ns.Bar.last.st.echoState == "releasing" and nowKey(ns) ~= "command", nowKey(ns))
+    M.FireEvent("UNIT_AURA", "player", { removedAuraInstanceIDs = { ns.Tracker.release and ns.Tracker.release.inst or -1 } })
+    tick(ns)
+    local consTxt = ""
+    for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "consumed" then consTxt = a[1] end end
+    check("Écho retiré (événement) : « Consommation des échos confirmée », Sceau d'autorité conseillé",
+        ns.Bar.last.st.echoState == "consumed" and nowKey(ns) == "command" and consTxt:find("confirmée", 1, true) ~= nil, nowKey(ns))
     cast(20375)
     auras.player.HELPFUL = savedAuras
     ns.Tracker.cdStart = {}
@@ -719,8 +726,9 @@ do
     tick(ns)
     local big3 = false
     for _, a in ipairs(ns.Bar.last.alerts) do if a.key == "swap" then big3 = true end end
-    check("Combat, nombre caché : chaque mise à jour compte, plafond 3 → « passe en Piété »",
-        ns.Bar.last.st.echo == 3 and big3 and rb.echoText.__text == "3", ns.Bar.last.st.echo)
+    check("Combat, nombre caché : une mise à jour n'ajoute pas d'écho (au moins 1, pas d'échange inventé)",
+        ns.Bar.last.st.echo == 1 and ns.Bar.last.st.echoConf == "minimum" and not big3 and nowKey(ns) ~= "righteousness"
+        and ns.Bar.watch and ns.Bar.watch.watch == "righteousness", ns.Bar.last.st.echo)
     M.time = M.time + 16
     tick(ns)
     check("Échos expirés après 15 s sans coup → 0", ns.Bar.last.st.echo == 0)
@@ -754,7 +762,7 @@ do
         local txt04 = ns.Bar.frame.nextText.__text or ""
         check("Lecture refusée et « aucun écho » du jeu : nombre inconnu, ligne « À surveiller : à 3 Écho d'autorité » affichée",
             ns.Bar.last.st.echoKnown == false and ns.Bar.watch and ns.Bar.watch.watch == "righteousness"
-            and txt04:find("À 3 échos", 1, true) ~= nil, txt04)
+            and txt04:find("Nombre d'échos indisponible", 1, true) ~= nil, txt04)
         C_UnitAuras.GetPlayerAuraBySpellID, C_UnitAuras.GetAuraDataBySpellName = refuse, refuse
         -- Compte lu avant le combat (1 écho, instance connue) : périmé en combat → inconnu
         ns.Tracker.echo = { inst = 950, count = 1, at = M.time, source = "read" }

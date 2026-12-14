@@ -20,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(HERE, "..", "ShadsunDivineFlow")
-SKIP_FILES = {"Diagnostics.lua"}
+SKIP_FILES = {"Diagnostics.lua", "Recorder.lua"}
 STR = r'"((?:[^"\\]|\\.)*)"'
 FMT = re.compile(r"%[\d.]*[dsfx%]")
 # Champs dont la valeur n'est pas affichée telle quelle / non-displayed fields
@@ -28,7 +28,9 @@ SKIP_FIELD = re.compile(r'\b(?:en|fr|id|spec|button|group)\s*=\s*$')
 IGNORE = {"[combat] show; hide", "HARMFUL|RAID", "%.1f %s", "%.1f %s=%d", "(x?)", "Shadsun Divine Flow", "Divine Flow", "Echo of Command", "Écho d'autorité", "Undead", "Mort-vivant", "Demon", "Démon",
           "Bouton ", "Utilitaire ", "English", "Français", "<", ">", " · ", "  ",
           "/sdf", "/divineflow", "Tarak Ben Abda", "démon", "humanoïde", "SecureActionButtonTemplate,BackdropTemplate",
-          "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)"}
+          "SecureHandlerAttributeTemplate,BackdropTemplate", "SecureHandlerClickTemplate,BackdropTemplate", "%.1f", "/cast [@target,help,nodead][@player] ", " (cible amicale ou toi)",
+          "/cast [@player] ", "/cast [mod:shift,@target,help,nodead][@player] ", "%s : étape %d/%d (%s)", "aucun (dernier : %s, %s)",
+          "autre enchaînement", "barre du jeu", "cible changée", "défaut", "délai dépassé", "fin du combat", "spécialisation changée", "échec de ", "mort", "envoi", "macro", "sorts", "talents"}
 EXTRA = ["Bouton %d", "Utilitaire %d", "une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."]
 
 
@@ -78,6 +80,9 @@ def required():
                 continue
             src = strip_comments(open(os.path.join(ADDON, d, f), encoding="utf-8").read())
             src = re.sub(r"\[=\[.*?\]=\]", "", src, flags=re.S)       # extraits sécurisés
+            # Lignes de l'enregistreur (journal en français, comme le diagnostic)
+            # Recorder lines (French log, like the diagnostic)
+            src = re.sub(r"(?:Recorder\.Log|\blog)\([^\n]*", "", src)
             for m in re.finditer(STR, src):
                 before = src[max(0, m.start() - 20):m.start()]
                 if SKIP_FIELD.search(before):
