@@ -45,14 +45,14 @@ end
 local function echoCount(buffs)
     for _, key in ipairs({ "unsealed", "echoCommand" }) do
         local ok, a = S.HasEffect(buffs, key)
-        if ok then return math.max(a.count or 0, 1), a.countHidden, a.instance end
+        if ok then return math.max(a.count or 0, 1), a.countHidden, a.instance, a.expires end
     end
     local cmdName = U.Norm(S.Name("command"))
     local cmdIcon = S.Icon("command")
     for _, b in ipairs(buffs) do
         if b.norm ~= cmdName and ((b.icon and b.icon == cmdIcon and (b.count or 0) > 0)
             or (b.norm and (b.norm:find("echo", 1, true) or b.norm:find("écho", 1, true)))) then
-            return math.max(b.count or 0, 1), b.countHidden, b.instance
+            return math.max(b.count or 0, 1), b.countHidden, b.instance, b.expires
         end
     end
     return 0, false
@@ -91,6 +91,10 @@ end
 -- rassurante (0.4.7 mettait vie et mana à 100 %).
 -- Every value keeps its provenance in st.src; unknown stays unknown.
 -- -----------------------------------------------------------------------------
+-- Délai accordé au serveur entre un lancement réussi et l'effet visible (s)
+-- Server delay between a successful cast and the visible effect
+E.GRACE = 0.5
+
 function E.Snapshot()
     local st = { now = GetTime(), combat = (safe(UnitAffectingCombat, "player") and true) or InCombatLockdown() }
     st.src = {}
@@ -136,13 +140,17 @@ function E.Snapshot()
     if st.sealLeft and st.sealLeft < 0 then st.sealLeft = nil end
     st.src.seal = st.seal and (st.sealSrc or "read") or (unread and "unknown" or "read")
     -- Échos (Courroux descellé) : jamais inventés / echoes: never made up
-    local n, hiddenCount, echoInst = echoCount(buffs)
+    local n, hiddenCount, echoInst, echoExp = echoCount(buffs)
     local conf
     if not unread and not hiddenCount then
         st.echo, conf = n, "confirmed"
         if T then
             T.echo.count, T.echo.conf, T.echo.source = n, "confirmed", "read"
-            if n == 0 then T.echo.inst = nil elseif echoInst then T.echo.inst = echoInst end
+            if n == 0 then T.echo.inst, T.echo.exp = nil, nil
+            else
+                if echoInst then T.echo.inst = echoInst end
+                T.echo.exp = (echoExp and echoExp > 0) and echoExp or nil
+            end
             T.echo.at = st.now
         end
     else
@@ -167,14 +175,27 @@ function E.Snapshot()
     st.holyShield = S.HasSpellAura(buffs, "holyShield") and true or false
     -- Longanimité : lue, sinon suivie depuis tes lancements (Bouclier divin,
     -- Protection divine, Rempart de templier). / Forbearance: read, else tracked.
+    -- 0.5.0-rc.2 : lecture fiable prioritaire ; le suivi ne sert que si la
+    -- lecture est impossible, ou juste après le lancement (délai du serveur).
+    -- Reliable read wins; tracking only when unreadable or just after the cast.
+    local hd = S.hidden.playerHARMFUL or {}
+    local debReadable = not (hd.names or hd.failed)
     local fRead = S.HasEffect(pdebuffs, "forbearance") and true or false
     local fTracked = T and T.Forbearance(st.now) or false
+    if debReadable and not fRead and fTracked and T.forbearanceAt and st.now - T.forbearanceAt > E.GRACE then
+        fTracked = false
+        if ns.Recorder then ns.Recorder.Change("contra:forb", T.forbearanceAt, "Contradiction : Longanimité suivie mais absente à la lecture") end
+    end
     st.forbearance = fRead or fTracked
-    st.src.forbearance = fRead and "read" or (fTracked and "tracked" or ((S.hidden.playerHARMFUL or {}).failed and "unknown" or "read"))
+    st.src.forbearance = fRead and "read" or (fTracked and "tracked" or (debReadable and "read" or "unknown"))
     -- Défensif déjà actif (pas de doublon) / defensive already active
     st.defActive = false
     for k in pairs(T and T.DEFENSIVES or {}) do
-        if S.HasSpellAura(buffs, k) or (T and T.Active(k, st.now)) then st.defActive = k; break end
+        local read = S.HasSpellAura(buffs, k)
+        local tracked = T and T.Active(k, st.now)
+        -- Buffs lisibles : le lancement suivi ne compte que pendant le délai du serveur
+        if tracked and not unread and not read and (st.now - (T.casts[k] or st.now)) > E.GRACE then tracked = false end
+        if read or tracked then st.defActive = k; break end
     end
     -- Débuff à retirer par Épuration / debuff to remove with Cleanse
     st.dispel = S.Known("cleanse") and S.Dispellable("player") or false
@@ -208,14 +229,27 @@ function E.Snapshot()
         t.holy = t.undead or t.demon
         t.humanoid = (ctype == "humanoid" or ctype == "humanoïde")
         local tdebuffs = S.Auras("target", "HARMFUL")
-        local function tracked(name) if T then return T.Debuff(name, st.now) end return false end
+        local th_ = S.hidden.targetHARMFUL or {}
+        -- Lecture fiable des débuffs de la cible : elle l'emporte sur le suivi
+        -- (après le délai du serveur). / Reliable target read wins over tracking.
+        local tReadable = not (th_.names or th_.failed)
+        local function tracked(name)
+            if not T then return false end
+            local on = T.Debuff(name, st.now)
+            if on and tReadable and (st.now - T.debuff[name].at) > E.GRACE then
+                if ns.Recorder then ns.Recorder.Change("contra:" .. name, T.debuff[name].at, "Contradiction : %s suivi mais absent sur la cible", name) end
+                T.debuff[name] = nil
+                return false
+            end
+            return on
+        end
         t.jotc = (S.HasEffect(tdebuffs, "jotc") or tracked("jotc")) and true or false
         t.jow = (S.HasEffect(tdebuffs, "jow") or tracked("jow")) and true or false
         t.debuffed = t.jotc or t.jow
         -- Étourdissement : lu = sûr ; déduit d'un lancement = supposé
         -- Stun: read = sure; deduced from a cast = assumed
         local stunRead = (S.HasSpellAura(tdebuffs, "justice") or S.HasSpellAura(tdebuffs, "repentance")) and true or false
-        local stunTracked = tracked("stun")
+        local stunTracked = (not stunRead) and tracked("stun") or false
         t.stunned = stunRead or (stunTracked and true or false)
         t.stunSrc = stunRead and "read" or (stunTracked and "assumed" or nil)
         st.hidden.target = (S.hidden.targetHARMFUL or {}).names or false
@@ -227,6 +261,7 @@ function E.Snapshot()
         t.threat = E.Threat(t)
     end
     st.t = t
+    st.group = safe(IsInGroup) and true or false
     st.judgementReady = S.Ready("judgement", st.now)
     st.judgementSoon = S.Remaining("judgement", st.now) <= 1.5
     st.hidden.cooldowns = T and T.hidden.cooldowns or false
@@ -289,21 +324,30 @@ function E.Check(r, st, onBar, ignoreCond)
             return v
         elseif c.state == "unknown" then
             v.unknowns[#v.unknowns + 1] = "recharge inconnue"
+        elseif not c.confirmed and c.source == "unreadable" then
+            v.unknowns[#v.unknowns + 1] = "recharge non lisible"
         elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= nil then
             v.unknowns[#v.unknowns + 1] = "recharge estimée"
         end
     end
     if not st.simulated then
-        local usable, noMana = S.Usable(key)
+        local usable, noMana, ustatus = S.Usable(key)
         if noMana then v.why, v.loud = "mana insuffisant", true; return v end
         if not usable then v.why, v.loud = "inutilisable maintenant", true; return v end
+        -- Utilisabilité cachée ou illisible : jamais « vérifié »
+        if ustatus ~= "plain" then v.unknowns[#v.unknowns + 1] = "utilisabilité inconnue" end
     end
     local e = S.CATALOG[key]
     local kind = e and e.range
     if kind and kind ~= "self" and kind ~= "help" then
         if not st.t.hostile then v.why = "pas de cible ennemie"; return v end
         local rs = S.RangeState(key)
-        if rs == "out" then
+        if rs == "out" and kind == "aoe" and st.combat then
+            -- Ta cible est loin, mais d'autres ennemis peuvent t'entourer : la
+            -- distance d'une seule cible ne prouve rien (0.5.0-rc.2).
+            -- Target far away, others may surround you.
+            v.unknowns[#v.unknowns + 1] = "ta cible est loin : seulement si d'autres ennemis t'entourent"
+        elseif rs == "out" then
             v.why, v.loud = (kind == "aoe") and "aucun ennemi au contact" or RANGE_WORD.out, true
             return v
         elseif rs == "unknown" then
@@ -388,20 +432,26 @@ end
 -- -----------------------------------------------------------------------------
 local function pick(sit, st, onBar, skip, rejected)
     local SEQ = ns.Sequence
-    -- Étape d'enchaînement attendue : prioritaire si elle est possible
-    -- Expected sequence step: first if possible
+    -- Étape d'enchaînement attendue : prioritaire seulement si la règle de la
+    -- situation pour ce sort est entièrement valide (conditions comprises) et
+    -- si l'étape l'est aussi ; jamais de contournement du moteur central.
+    -- Expected sequence step: first only if the flow's own rule fully passes
+    -- (conditions included) and the step is valid; never bypasses the engine.
     if SEQ and not st.simulated then
-        local key, reason, idx, n, def = SEQ.Expected(st.now)
-        if key and onBar[key] and key ~= skip then
-            local rule
-            for _, r in ipairs(sit.rules) do if r[1] == key then rule = r; break end end
-            rule = rule or { key, nil, reason }
-            local v = E.Check(rule, st, onBar, true)
-            if v and v.ok then
-                if (key == "judgement") and st.t.stunSrc == "assumed" and (def.steps[1] == "justice" or def.steps[1] == "repentance") then
-                    v.unknowns[#v.unknowns + 1] = "étourdissement non confirmé"
+        local key, reason, idx, n, def = SEQ.Expected(st, sit.id)
+        if key and onBar[key] and key ~= skip and SEQ.StepValid(def, idx, st) then
+            for _, rule in ipairs(sit.rules) do
+                if rule[1] == key then
+                    local v = E.Check(rule, st, onBar)
+                    if v and v.ok then
+                        if key == "judgement" and st.t.stunSrc == "assumed" and (def.steps[1] == "justice" or def.steps[1] == "repentance") then
+                            local dup = false
+                            for _, u in ipairs(v.unknowns) do if u == "étourdissement non confirmé" then dup = true end end
+                            if not dup then v.unknowns[#v.unknowns + 1] = "étourdissement non confirmé" end
+                        end
+                        return makeRec(rule, v, { reason = reason, step = def.label, stepPos = idx .. "/" .. n, rejected = rejected })
+                    end
                 end
-                return makeRec(rule, v, { reason = reason, step = def.label, stepPos = idx .. "/" .. n, rejected = rejected })
             end
         end
     end
@@ -432,13 +482,15 @@ function E.Evaluate(sit, st)
         local sim = E.Simulate(st, now.key)
         -- Enchaînement : l'étape suivante d'abord / sequence: following step first
         local SEQ = ns.Sequence
-        local afterKey, afterReason
-        if SEQ and now.step then afterKey, afterReason = SEQ.After() end
-        if afterKey and onBar[afterKey] then
-            local rule = { afterKey, nil, afterReason }
-            for _, r in ipairs(sit.rules) do if r[1] == afterKey then rule = r; break end end
-            local v = E.Check(rule, sim, onBar, true)
-            if v and v.ok then nextR = makeRec(rule, v, { reason = afterReason }) end
+        local afterKey, afterReason, afterIdx, afterDef
+        if SEQ and now.step then afterKey, afterReason, afterIdx, afterDef = SEQ.After() end
+        if afterKey and onBar[afterKey] and SEQ.StepValid(afterDef, afterIdx, sim) then
+            for _, r in ipairs(sit.rules) do
+                if r[1] == afterKey then
+                    local v = E.Check(r, sim, onBar)
+                    if v and v.ok then nextR = makeRec(r, v, { reason = afterReason }); break end
+                end
+            end
         end
         nextR = nextR or pick(sit, sim, onBar, now.key, nil)
         if nextR then
@@ -458,6 +510,15 @@ function E.Evaluate(sit, st)
         for _, x in ipairs(rejected) do if x.why == "hors de portée" or x.why == "aucun ennemi au contact" then out = out + 1 end end
         if out > 0 and out == #rejected then alerts[#alerts + 1] = { "Hors de portée : rapproche-toi de la cible", key = "range" } end
     end
+    -- Priorité des alertes : urgence d'abord (une alerte répétitive comme
+    -- l'Épuration ne masque jamais une urgence). Tri stable.
+    -- Alert priority: emergency first; stable sort.
+    for i, a in ipairs(alerts) do a._i = i end
+    table.sort(alerts, function(x, y)
+        local px, py = x.prio or 6, y.prio or 6
+        if px ~= py then return px < py end
+        return x._i < y._i
+    end)
     E.lastRejected = rejected
     return now, nextR, alerts
 end
