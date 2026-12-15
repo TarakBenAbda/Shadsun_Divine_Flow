@@ -379,7 +379,11 @@ function E.Check(r, st, onBar)
             v.unknowns[#v.unknowns + 1] = "lancement non confirmé"
         elseif not c.confirmed and c.source == "unreadable" then
             v.unknowns[#v.unknowns + 1] = "recharge non lisible"
-        elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= nil then
+        elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= "learned" and c.source ~= nil then
+            -- Durée apprise en jeu (configuration actuelle) + lancement
+            -- confirmé : déduction fiable, pas d'orange (0.5.1). Restent à
+            -- vérifier : durée de base ou documentée, lancement incertain.
+            -- Learned duration + confirmed cast: reliable deduction.
             v.unknowns[#v.unknowns + 1] = "recharge estimée"
         end
     end
@@ -393,8 +397,15 @@ function E.Check(r, st, onBar)
         local usable, noMana, ustatus = S.Usable(key)
         if noMana then v.why, v.loud = "mana insuffisant", true; return v end
         if not usable then v.why, v.loud = "inutilisable maintenant", true; return v end
-        -- Utilisabilité cachée ou illisible : jamais « vérifié »
-        if ustatus ~= "plain" then v.unknowns[#v.unknowns + 1] = "utilisabilité inconnue" end
+        -- Utilisabilité illisible (API en erreur) : jamais « vérifié ».
+        -- Cachée en combat (valeur secrète) : seuls comptent ce que le jeu
+        -- y ajoute au-delà du mana (cible sous 20 % pour Marteau de courroux)
+        -- et un mana inconnu ou bas ; sinon la barre restait orange en
+        -- permanence en combat (retour du joueur, 0.5.1).
+        -- Hidden usability only matters for Hammer of Wrath or unknown/low mana.
+        if ustatus == "error" or (ustatus == "secret" and ((key == "wrath" and st.t.hp == nil) or st.mana == nil or st.mana < 15)) then
+            v.unknowns[#v.unknowns + 1] = "utilisabilité inconnue"
+        end
     end
     local e = S.CATALOG[key]
     local kind = e and e.range
