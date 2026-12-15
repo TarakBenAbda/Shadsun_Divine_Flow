@@ -1647,7 +1647,7 @@ scenario("V05", "Libération : disparition de l'écho (fin non lue) = consommati
     return s1 == "releasing" and s2 == "consumedAssumed" and nk() == "command", s1 .. " → " .. s2 .. " / " .. tostring(nk())
 end)
 scenario("V06", "Libération non observable : vérification manuelle",
-    "Vindicte, Autorité, échos d'instance inconnue (nombre caché), combat", "Piété lancée",
+    "Vindicte, Autorité, échos d'instance inconnue (nombre caché), combat", "Piété lancée, 4 s sans retrait d'écho visible",
     "« consumeUnknown » : Autorité conseillée en orange, ligne « Consommation des échos inconnue »", function()
     fresh({ page = 2 })
     _G.IsPlayerSpell = function(id) return id == 1310735 end
@@ -1655,7 +1655,9 @@ scenario("V06", "Libération non observable : vérification manuelle",
     hideAuras(); M.combat, M.inFight = true, true
     cast(20375)
     sns.Tracker.echo = { inst = nil, count = 0, at = M.time, source = "none", conf = "unknown" }
-    cast(21084); buff("Sceau de piété"); upd()
+    cast(21084); buff("Sceau de piété")
+    -- 0.5.2 : on laisse d'abord le temps d'un coup d'arme avant la vérification visuelle
+    M.time = M.time + 4; upd()
     local txt = sns.Bar.frame.nextText.__text or ""
     local ok = sns.Bar.last.st.echoState == "consumeUnknown" and nk() == "command" and nc() == "conditional"
         and txt:find("Consommation des échos inconnue", 1, true) ~= nil
@@ -2730,6 +2732,49 @@ scenario("COL7", "Combat, utilisabilité cachée, mana connu : vert",
     secretOn(); _G.IsUsableSpell = function() return SECRET, SECRET end
     upd()
     return nk() == "judgement" and nc() == "verified", tostring(nk()) .. " " .. tostring(nc())
+end)
+
+section("Enregistrement en jeu du 14 décembre (0.5.2)")
+scenario("R1", "Passage en Piété en combat : attente du coup, pas de retour immédiat",
+    "Vindicte, Autorité, talent, combat, auras illisibles, dernier relevé hors combat : 0 écho", "Piété lancée",
+    "« Attends ton prochain coup réussi » d'abord ; puis vérification visuelle (Autorité en orange)", function()
+    fresh({ page = 1 })
+    _G.IsPlayerSpell = function(id) return id == 1310735 end
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    M.combat, M.inFight = true, true; refuse("HELPFUL")
+    cast(20375); cast(21084); upd()
+    local s1, k1 = sns.Bar.last.st.echoState, nk()
+    M.time = M.time + 5; upd()
+    local s2, k2, c2 = sns.Bar.last.st.echoState, nk(), nc()
+    M.combat, M.inFight = false, false
+    return s1 == "releasing" and k1 ~= "command" and s2 == "consumeUnknown" and k2 == "command" and c2 == "conditional",
+        tostring(s1) .. " " .. tostring(k1) .. " → " .. tostring(s2) .. " " .. tostring(k2)
+end)
+scenario("R2", "Sceau relancé : pas de « recharge inconnue » (les sceaux n'ont pas de recharge)",
+    "Vindicte, recharges cachées", "Autorité lancée", "Recharge de l'Autorité prête, pas inconnue", function()
+    fresh({ page = 2 }); secretOn(); _G.GetSpellCooldown = function() return SECRET, SECRET, 1 end
+    cast(20375)
+    local c = sns.Spells.CdState("command")
+    return c.state == "ready", c.state .. " " .. c.source
+end)
+scenario("R3", "Marteau de courroux : vie de la cible cachée mais le jeu dit utilisable",
+    "Vindicte, Solo, Autorité, Jugement en recharge, vie de la cible secrète", "IsUsableSpell(Marteau) = vrai en clair",
+    "Marteau de courroux en vert (le jeu vérifie lui-même les 20 %)", function()
+    fresh({ page = 2 }); secretOn()
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 900, max = 9000 })
+    local realH = _G.UnitHealth
+    _G.UnitHealth = function(n) if n == "target" then return SECRET end return realH(n) end
+    cds["Jugement"] = { M.time, 8 }; upd()
+    return nk() == "wrath" and nc() == "verified", tostring(nk()) .. " " .. tostring(nc())
+end)
+scenario("R4", "Enregistreur : texte d'alerte complet",
+    "Enregistrement actif, sceau finissant", "Alerte « … se termine »", "Pas de « %s » dans l'export", function()
+    fresh({ page = 2 })
+    SlashCmdList.SHADSUNDIVINEFLOW("record start")
+    buff("Sceau d’autorité", { dur = 30, exp = M.time + 2 }); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    M.combat, M.inFight = true, true; upd(); M.combat, M.inFight = false, false
+    local exp = sns.Recorder.Export(); sns.Recorder.Stop()
+    return exp:find("se termine", 1, true) ~= nil and exp:find("%s", 1, true) == nil, (exp:match("Alerte[^\n]*") or "?")
 end)
 
 -- Rapport / report
