@@ -522,9 +522,14 @@ function S.CdState(key, now)
     if T then dur, src = T.CdDuration(key) end
     -- Lancé récemment sans durée connue : on ne sait pas
     -- Cast recently with no known duration: unknown
-    if src == "none" and T and T.casts[key] and (now - T.casts[key]) < 600 then
+    -- Recharge propre inconnue seulement pour les sorts qui en ont une sans
+    -- valeur publiée ; sceaux, auras, bénédictions… n'ont que la recharge
+    -- globale (0.5.2, vu dans l'enregistrement du joueur).
+    -- Unknown only for spells known to have an unpublished cooldown.
+    if src == "none" and T and T.UNKNOWN_CD[key] and T.casts[key] and (now - T.casts[key]) < 600 then
         return { state = "unknown", source = "none", confirmed = false, remaining = 0 }
     end
+    if src == "none" then return { state = "ready", source = "nocd", confirmed = false, remaining = 0 } end
     local rem = T and T.Remaining(key, now) or 0
     if rem > 0 or (T and T.casts[key]) then
         -- Lancement attribué sans certitude : jamais confirmé

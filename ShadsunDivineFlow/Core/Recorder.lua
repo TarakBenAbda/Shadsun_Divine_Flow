@@ -177,7 +177,15 @@ function R.Observe(sit, st, now, nxt, alerts)
     for _, a in ipairs(alerts or {}) do
         local k = tostring(a.key or a[1])
         seen[k] = true
-        if not R.alerts[k] then R.alerts[k] = tostring(a[1]); R.Log("alert", "Alerte : %s", tostring(a[1])) end
+        if not R.alerts[k] then
+            local txt = tostring(a[1])
+            if ns.Bar and ns.Bar.AlertText then
+                local ok, t = pcall(ns.Bar.AlertText, a)
+                if ok and type(t) == "string" then txt = t:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+            end
+            R.alerts[k] = txt
+            R.Log("alert", "Alerte : %s", txt)
+        end
     end
     for k, txt in pairs(R.alerts) do
         if not seen[k] then R.alerts[k] = nil; R.Log("alert", "Alerte disparue : %s", txt) end

@@ -379,7 +379,7 @@ function E.Check(r, st, onBar)
             v.unknowns[#v.unknowns + 1] = "lancement non confirmé"
         elseif not c.confirmed and c.source == "unreadable" then
             v.unknowns[#v.unknowns + 1] = "recharge non lisible"
-        elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= "learned" and c.source ~= nil then
+        elseif not c.confirmed and c.source ~= "idle" and c.source ~= "read" and c.source ~= "learned" and c.source ~= "nocd" and c.source ~= nil then
             -- Durée apprise en jeu (configuration actuelle) + lancement
             -- confirmé : déduction fiable, pas d'orange (0.5.1). Restent à
             -- vérifier : durée de base ou documentée, lancement incertain.

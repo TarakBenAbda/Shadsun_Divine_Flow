@@ -46,7 +46,14 @@ end
 local function lowHP(st) return hpBelow(st, ns.db and ns.db.emergencyHP or 35) end
 -- Cible sous 20 % (Marteau de courroux) ; vie inconnue → le jeu décide
 local function execute(st)
-    if st.t.hp == nil then return "maybe", "vie de la cible inconnue : sous 20 % seulement" end
+    if st.t.hp == nil then
+        -- Vie cachée : le jeu dit lui-même si le Marteau est utilisable (cible
+        -- sous 20 %) quand sa réponse est lisible (0.5.2).
+        -- Hidden health: the game's own usability answer, when plain.
+        local usable, _, status = S.Usable("wrath")
+        if status == "plain" and usable then return true end
+        return "maybe", "vie de la cible inconnue : sous 20 % seulement"
+    end
     return st.t.hp < 20
 end
 -- Aggro perdue : API de menace si lisible, sinon cible de la cible (à vérifier)

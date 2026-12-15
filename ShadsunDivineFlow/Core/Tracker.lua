@@ -45,6 +45,8 @@ T.DEFAULT_CD = { judgement = 10, strike = 12, consecration = 8, wrath = 6, exorc
     holyShock = 10, holyShield = 10, justice = 60, repentance = 60, bulwark = 300,
     bubble = 300, divProt = 300, loh = 1200, bop = 300, favor = 120 }
 -- Statut de chaque valeur : "confirmed" (Blizzard) ou "unverified"
+-- Sorts qui ont une recharge propre sans valeur publiée (0.5.2)
+T.UNKNOWN_CD = { swift = true, hotr = true }
 T.DEFAULT_CD_STATUS = { holyShock = "confirmed", loh = "confirmed", judgement = "confirmed" }
 -- Debuffs posés par le Jugement selon le sceau / debuffs applied by Judgement per seal
 local JUDGE_DEBUFF = { crusader = "jotc", wisdom = "jow" }
@@ -707,7 +709,12 @@ function T.EchoState(now, seal)
         if seal ~= "righteousness" then T.release = nil
         elseif r.done == "consumed" or r.done == "consumedAssumed" or r.done == "expired" then return r.done
         elseif r.done == "disappeared" then return "consumedAssumed"
-        elseif not r.inst then return "consumeUnknown"
+        elseif not r.inst then
+            -- Écho non suivi : on attend d'abord le temps d'un coup d'arme (pour
+            -- laisser frapper, jamais comme preuve), puis vérification visuelle.
+            -- Untracked echo: wait one swing (timing only, never proof), then check.
+            if now - r.at < T.Swing() + 0.5 then return "releasing" end
+            return "consumeUnknown"
         elseif now - r.at > T.ECHO_DUR + 1 then return "consumeUnknown"
         else return "releasing" end
     end
@@ -831,8 +838,11 @@ function T.OnSpellcast(unitTarget, castGUID, spellId)
         if uncertain then T.castStats.uncertain = T.castStats.uncertain + 1 end
         -- Piété lancée sous Autorité avec des échos : libération en attente
         -- Righteousness cast over Command with echoes: release pending
-        if not uncertain and key == "righteousness" and T.seal == "command" and T.HasUnsealed()
-            and (T.echo.inst or (T.echo.count or 0) > 0 or T.echo.conf == "unknown" or T.echo.conf == "minimum") then
+        -- 0.5.2 : tout passage Autorité → Piété avec le talent est une
+        -- libération (l'enregistrement en jeu a montré un compteur « 0 »
+        -- périmé, relu hors combat, qui empêchait l'attente du coup).
+        -- Any Command → Righteousness switch with the talent is a release.
+        if not uncertain and key == "righteousness" and T.seal == "command" and T.HasUnsealed() then
             T.StartRelease()
         elseif not uncertain and key ~= "righteousness" and S.CATALOG[key] and S.CATALOG[key].seal then
             T.release = nil
