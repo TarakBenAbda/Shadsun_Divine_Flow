@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.5.1 – décembre 2026
+- Moins d'orange en combat : une recharge que l'add-on a vue en jeu (durée apprise) et un lancement confirmé suffisent pour un conseil vert. Avant, presque tout passait en orange dès que le jeu cachait les recharges en combat.
+- Utilisabilité cachée en combat : ne rend plus le conseil orange, sauf pour Marteau de courroux quand la vie de la cible est cachée, ou quand ton mana est inconnu ou très bas.
+- Rappel des couleurs : vert = à lancer maintenant ; bleu = la suite (seulement si elle est vérifiable) ; orange = à vérifier par toi ; rouge = alerte.
+
 ## 0.5.0 – décembre 2026
 - Couleurs de tes touches corrigées : le bleu (« Ensuite ») ne s'allume plus sur un sort inutilisable (par exemple Marteau de courroux quand la cible est au-dessus de 20 %), et seulement pour une suite que l'add-on peut vérifier. Vert = sort à lancer maintenant, vérifié ; orange = à vérifier par toi ; bleu = la suite ; rouge = alerte.
 - Moteur de combat revu (versions candidates rc.1 à rc.4) : portée, recharges, mana et talents vérifiés ; ce qui est caché par le jeu n'est plus jamais affirmé (orange avec la raison) ; « Ensuite » anticipe l'effet du premier sort ; enchaînements (ouverture au Croisé, Marteau de la justice puis Jugement, Jugement rapide…).

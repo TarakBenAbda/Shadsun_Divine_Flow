@@ -4,6 +4,12 @@ Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
 
+## 00000. Version 0.5.1 (retour du joueur : trop d'orange, couleurs moins bonnes qu'en 0.4.7)
+
+Cause confirmée par une simulation de combat (recharges et auras cachées, comme sur le client du joueur) : tout sort déjà lancé passait en « recharge estimée » (orange) même avec une durée apprise en jeu, et une utilisabilité cachée rendait chaque conseil orange ; le bleu n'apparaissait presque plus. Correctifs : durée apprise + lancement confirmé = pas d'orange ; utilisabilité cachée signalée seulement pour Marteau de courroux sans vie de cible lisible, ou mana inconnu ou sous 15 %.
+
+Tests : COL6 et COL7 écrits avant le correctif, échouaient ; B05d changé (comportement voulu différent, décidé sur retour du joueur) : il vérifie maintenant Marteau de courroux avec vie de la cible cachée. 336 réussis, 0 échec, sur les deux variantes d'API.
+
 ## 0000. Version 0.5.0 (couleurs des touches, signalement du joueur)
 
 Signalement : Marteau de courroux allumé en bleu alors qu'il n'était pas prêt. Cause confirmée : la simulation de « Ensuite » ignorait l'utilisabilité réelle (cible au-dessus de 20 %), et un « Ensuite » à vérifier allumait quand même le bleu. Correctifs : utilisabilité appliquée à « Ensuite » (sauf le Jugement juste après un sceau simulé) ; bleu seulement pour une suite sans élément à vérifier.

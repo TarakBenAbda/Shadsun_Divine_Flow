@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 – December 2026
+- Less orange in combat: a cooldown the add-on has seen in game (learned duration) plus a confirmed cast are enough for a green suggestion. Before, almost everything turned orange as soon as the game hid cooldowns in combat.
+- Usability hidden in combat no longer turns the suggestion orange, except Hammer of Wrath when the target's health is hidden, or when your mana is unknown or very low.
+- Colours: green = cast now; blue = next (only when it can be verified); orange = for you to check; red = alert.
+
 ## 0.5.0 – December 2026
 - Key colours fixed: blue ("Next") no longer lights up on an unusable spell (for example Hammer of Wrath while the target is above 20%), and only for a next step the add-on can verify. Green = spell to cast now, verified; orange = for you to check; blue = next; red = alert.
 - Reworked combat engine (release candidates rc.1 to rc.4): range, cooldowns, mana and talents checked; what the game hides is never asserted (orange with the reason); "Next" anticipates the first spell's effect; sequences (Crusader opener, Hammer of Justice then Judgement, Swift Judgement...).
