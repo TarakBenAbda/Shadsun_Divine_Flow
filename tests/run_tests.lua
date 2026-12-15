@@ -2645,6 +2645,66 @@ scenario("Q9", "Identité de la cible indisponible : objectif non vérifiable",
     return sns.Sequence.last and sns.Sequence.last.goal == "non vérifiable", tostring(sns.Sequence.last and sns.Sequence.last.goal)
 end)
 
+-- ------------------------------------------------- Couleurs (0.5.0) ----
+section("Couleurs des touches (0.5.0)")
+scenario("COL1", "Bleu : Marteau de courroux pas prêt, jamais « Ensuite »",
+    "Vindicte, Solo, Autorité, Jugement prêt, vie de la cible cachée (combat)", "Marteau de courroux inutilisable (cible au-dessus de 20 %)",
+    "Ensuite ≠ Marteau de courroux ; pas de bleu sur son bouton (barre et barres du jeu)", function()
+    fresh({ page = 2 }); secretOn()
+    local cap = captureBars()
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    local real = _G.UnitHealth
+    _G.UnitHealth = function(n) if n == "target" then return SECRET end return real(n) end
+    usable["Marteau de courroux"] = false
+    M.combat, M.inFight = true, true; upd()
+    local col = cap.colors and cap.colors.wrath
+    local b
+    for _, x in ipairs(sns.Bar.slots) do if x.spellKey == "wrath" then b = x end end
+    local blueBar = b and b.__border and b.__border[3] == 1 and b.__border[1] < 0.5
+    local ok = nx() ~= "wrath" and not col and not blueBar
+    M.combat, M.inFight = false, false
+    return ok, tostring(nk()) .. " → " .. tostring(nx())
+end)
+scenario("COL2", "Bleu : Marteau de courroux en recharge, jamais « Ensuite »",
+    "Vindicte, Solo, Autorité, Jugement prêt, cible à 10 %", "Marteau de courroux en recharge (6 s)",
+    "Ensuite ≠ Marteau de courroux", function()
+    fresh({ page = 2 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 900, max = 9000 })
+    cds["Marteau de courroux"] = { M.time, 6 }; upd()
+    return nk() ~= "wrath" and nx() ~= "wrath", tostring(nk()) .. " → " .. tostring(nx())
+end)
+scenario("COL3", "Bleu seulement pour une suite vérifiable",
+    "Vindicte, Solo, Autorité, Jugement prêt", "« Ensuite » à vérifier (portée inconnue de la Frappe sacrée)",
+    "Pas de bleu sur un « Ensuite » à vérifier ; vert sur le Jugement vérifié", function()
+    fresh({ page = 2 })
+    local cap = captureBars()
+    _G.IsSpellInRange = function(n) if n == "Frappe sacrée" then return nil end return 1 end
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    local nxr = sns.Bar.last.next
+    local now = cap.colors and cap.colors.judgement
+    local ok = nk() == "judgement" and nc() == "verified" and now and now[1] < 0.5 and now[2] > 0.8
+        and (not nxr or #nxr.unknowns == 0 or not (cap.colors and cap.colors[nxr.key]))
+    return ok, tostring(nk()) .. " → " .. tostring(nxr and nxr.key) .. " " .. tostring(nxr and #nxr.unknowns)
+end)
+scenario("COL4", "Vert seulement pour le sort conseillé, une seule touche",
+    "Vindicte, Solo, Autorité, Jugement prêt", "Évaluation", "Un seul bouton vert (Jugement) ; aucun autre en vert", function()
+    fresh({ page = 2 })
+    local cap = captureBars()
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    local greens = {}
+    for k, c in pairs(cap.colors or {}) do if c[2] > 0.8 and c[1] < 0.5 and c[3] < 0.6 then greens[#greens + 1] = k end end
+    return #greens == 1 and greens[1] == nk(), table.concat(greens, ",")
+end)
+scenario("COL5", "Rien d'allumé sans conseil",
+    "Vindicte, Solo, pas de cible", "Hors combat, sceau actif", "Aucune couleur verte ni bleue", function()
+    fresh({ page = 2 })
+    local cap = captureBars()
+    buff("Sceau d’autorité"); upd()
+    local lit = {}
+    for k, c in pairs(cap.colors or {}) do if not (c[1] > 0.8 and c[2] < 0.4) then lit[#lit + 1] = k end end
+    return #lit == 0, table.concat(lit, ",")
+end)
+
 -- Rapport / report
 do
     local f = io.open(HERE .. "TEST_RESULTS.md", "w")
