@@ -1981,15 +1981,19 @@ end
 cdScen("B05a", "erreur de l'API", function() _G.GetSpellCooldown = function() error("API refusée") end end)
 cdScen("B05b", "réponse nil", function() _G.GetSpellCooldown = function() return nil end end)
 cdScen("B05c", "API absente", function() _G.GetSpellCooldown = nil end)
-scenario("B05d", "Utilisabilité cachée : à vérifier",
-    "Vindicte, Solo, Autorité, cible hostile", "IsUsableSpell renvoie des valeurs secrètes",
-    "Jugement conseillé en orange « utilisabilité inconnue »", function()
+scenario("B05d", "Utilisabilité cachée : Marteau de courroux à vérifier (0.5.1 : seul cas où elle compte, avec un mana inconnu ou bas)",
+    "Vindicte, Solo, Autorité, cible à 10 % (vie cachée), Jugement en recharge", "IsUsableSpell et vie de la cible secrets",
+    "Marteau de courroux conseillé en orange « utilisabilité inconnue »", function()
     fresh({ page = 2 })
-    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 900, max = 9000 })
+    cds["Jugement"] = { M.time, 8 }
     _G.issecretvalue = function(v) return v == SECRET end
     _G.IsUsableSpell = function() return SECRET, SECRET end
+    -- Vie de la cible cachée aussi : rien ne prouve qu'elle est sous 20 %
+    local realH = _G.UnitHealth
+    _G.UnitHealth = function(n) if n == "target" then return SECRET end return realH(n) end
     upd()
-    return nk() == "judgement" and nc() == "conditional" and unk("utilisabilité inconnue"), tostring(nk()) .. " " .. tostring(nc())
+    return nk() == "wrath" and nc() == "conditional" and unk("utilisabilité inconnue"), tostring(nk()) .. " " .. tostring(nc())
 end)
 scenario("B05e", "Utilisabilité : erreur de l'API",
     "Vindicte, Solo, Autorité, cible hostile", "IsUsableSpell lève une erreur",
@@ -2703,6 +2707,29 @@ scenario("COL5", "Rien d'allumé sans conseil",
     local lit = {}
     for k, c in pairs(cap.colors or {}) do if not (c[1] > 0.8 and c[2] < 0.4) then lit[#lit + 1] = k end end
     return #lit == 0, table.concat(lit, ",")
+end)
+
+scenario("COL6", "Combat, recharges cachées : vert pour un sort suivi (durée vue en jeu)",
+    "Vindicte, Solo, Autorité, combat, recharges cachées, recharge du Jugement apprise (8 s)", "Jugement lancé (confirmé), 9 s plus tard",
+    "Jugement conseillé en vert (lancement confirmé + durée apprise en jeu), pas « recharge estimée »", function()
+    fresh({ page = 2 })
+    sns.Tracker.LearnCooldown("judgement", 8)
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 }); upd()
+    secretOn(); _G.GetSpellCooldown = function() return SECRET, SECRET, 1 end
+    sns.Tracker.since = M.time - 100
+    M.combat, M.inFight = true, true
+    cast(20271); M.time = M.time + 9; upd()
+    local ok = nk() == "judgement" and nc() == "verified"
+    M.combat, M.inFight = false, false
+    return ok, tostring(nk()) .. " " .. tostring(nc()) .. " " .. table.concat((sns.Bar.last.now or {}).unknowns or {}, ",")
+end)
+scenario("COL7", "Combat, utilisabilité cachée, mana connu : vert",
+    "Vindicte, Solo, Autorité, mana 100 %", "IsUsableSpell secret", "Jugement en vert ; Marteau de courroux resterait à vérifier", function()
+    fresh({ page = 2 })
+    buff("Sceau d’autorité"); setTarget({ hostile = true, hp = 9000, max = 9000 })
+    secretOn(); _G.IsUsableSpell = function() return SECRET, SECRET end
+    upd()
+    return nk() == "judgement" and nc() == "verified", tostring(nk()) .. " " .. tostring(nc())
 end)
 
 -- Rapport / report
