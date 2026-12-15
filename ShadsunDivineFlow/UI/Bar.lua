@@ -1159,6 +1159,13 @@ local function tint(b, key, hostile)
 end
 
 -- Couleurs des barres du jeu / game-bar colours
+-- Bleu (« Ensuite ») seulement pour une suite entièrement vérifiable : une
+-- suite « à vérifier » reste écrite mais n'allume aucune touche (0.5.0).
+-- Blue only for a fully checkable next step.
+function B.NextLit(nxt)
+    return nxt ~= nil and ns.db.showNext and #(nxt.unknowns or {}) == 0
+end
+
 -- Couleur d'une recommandation : vert = vérifiée, orange = à vérifier
 -- Recommendation colour: green = verified, orange = to check
 function B.NowColor(now)
@@ -1173,7 +1180,7 @@ local function paintGameBars(now, nxt, watch, need, pulse, st)
     local function allowed(k) return not (st and st.friendlyTarget and B.SelfOnly(k)) end
     for k in pairs(need or {}) do if allowed(k) then colors[k] = { RED[1], RED[2], RED[3], pulse } end end
     if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
-    if nxt and ns.db.showNext and allowed(nxt[1]) then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
+    if B.NextLit(nxt) and allowed(nxt[1]) then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
     if now and allowed(now[1]) then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse } end
     local okG, errG = pcall(ns.GameBars.Paint, colors)
     if not okG then ns.Diag.Error("barres du jeu", errG) end
@@ -1240,7 +1247,7 @@ function B.Update()
                 b.glow:SetAlpha(pulse)
                 b.glow:Show()
                 setBorder(b, c)
-            elseif nxt and nxt[1] == k and ns.db.showNext then
+            elseif B.NextLit(nxt) and nxt[1] == k then
                 b.glow:Hide()
                 setBorder(b, BLUE)
             elseif watch and watch.watch == k then

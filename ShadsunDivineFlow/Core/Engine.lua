@@ -383,7 +383,13 @@ function E.Check(r, st, onBar)
             v.unknowns[#v.unknowns + 1] = "recharge estimée"
         end
     end
-    if not st.simulated then
+    -- 0.5.0 : l'utilisabilité réelle s'applique aussi à « Ensuite » (avant,
+    -- la simulation l'ignorait : Marteau de courroux pouvait s'allumer en
+    -- bleu alors que la cible était au-dessus de 20 %). Seule exception : le
+    -- Jugement juste après un sceau simulé (le sceau n'existe pas encore).
+    -- Real usability now also applies to "Next"; only exception: Judgement
+    -- right after a simulated seal.
+    if not (st.simulated and key == "judgement" and st.sealSrc == "simulated") then
         local usable, noMana, ustatus = S.Usable(key)
         if noMana then v.why, v.loud = "mana insuffisant", true; return v end
         if not usable then v.why, v.loud = "inutilisable maintenant", true; return v end
