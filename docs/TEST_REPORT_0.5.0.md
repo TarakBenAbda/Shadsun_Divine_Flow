@@ -4,6 +4,17 @@ Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
 
+## 000000. Version 0.5.2 (premier enregistrement en jeu, Aurelia niveau 56, 14 décembre 21 h 49)
+
+Constats de l'enregistrement (lu directement dans les SavedVariables du joueur) :
+- Vie et mana du joueur illisibles même hors combat ; vie de la cible illisible en combat ; recharges cachées en combat ; auras lisibles hors combat, cachées en combat ; identifiants de sorts lisibles (tous les lancements « confirmés », aucun incertain) ; menace lisible (statut 3, tank de la cible) ; `IsUsableSpell` lisible (Marteau de courroux « inutilisable maintenant » quand la cible était haute).
+- Défaut 1 : après Autorité → Piété, Autorité reconseillée tout de suite (un compteur « 0 écho » relu hors combat empêchait la libération). Corrigé : tout passage Autorité → Piété avec le talent ouvre une libération ; sans écho suivi, attente d'un coup d'arme puis vérification visuelle.
+- Défaut 2 : « recharge inconnue » sur un sceau relancé. Corrigé : seuls Jugement rapide et Marteau du vertueux peuvent avoir une recharge inconnue.
+- Défaut 3 : Marteau de courroux orange alors que le jeu le disait utilisable. Corrigé.
+- Défaut 4 : « %s » dans les alertes de l'enregistreur. Corrigé.
+
+Tests R1 à R4 écrits avant les correctifs (4 échecs sur 0.5.1). V06 : état initial précisé (4 s d'attente avant la vérification visuelle, nouveau comportement). 340 réussis, 0 échec, sur les deux variantes d'API.
+
 ## 00000. Version 0.5.1 (retour du joueur : trop d'orange, couleurs moins bonnes qu'en 0.4.7)
 
 Cause confirmée par une simulation de combat (recharges et auras cachées, comme sur le client du joueur) : tout sort déjà lancé passait en « recharge estimée » (orange) même avec une durée apprise en jeu, et une utilisabilité cachée rendait chaque conseil orange ; le bleu n'apparaissait presque plus. Correctifs : durée apprise + lancement confirmé = pas d'orange ; utilisabilité cachée signalée seulement pour Marteau de courroux sans vie de cible lisible, ou mana inconnu ou sous 15 %.

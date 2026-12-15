@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 – December 2026
+- From your first in-game recording:
+- Switching to Seal of Righteousness for echoes: the add-on now waits for your hit ("Wait for your next successful melee hit") instead of sending you straight back to Command; if the game does not show the echoes disappearing, it then asks you to check (orange).
+- Seals recast: no more "cooldown unknown" (a seal has no cooldown of its own).
+- Hammer of Wrath: green when the game itself says it is usable, even if the target's health is hidden.
+- Recorder: full alert text.
+
 ## 0.5.1 – December 2026
 - Less orange in combat: a cooldown the add-on has seen in game (learned duration) plus a confirmed cast are enough for a green suggestion. Before, almost everything turned orange as soon as the game hid cooldowns in combat.
 - Usability hidden in combat no longer turns the suggestion orange, except Hammer of Wrath when the target's health is hidden, or when your mana is unknown or very low.

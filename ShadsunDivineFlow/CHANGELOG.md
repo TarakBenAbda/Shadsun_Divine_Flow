@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.5.2 – décembre 2026
+- D'après ton premier enregistrement en jeu :
+- Passage en Sceau de piété pour les échos : l'add-on attend maintenant ton coup (« Attends ton prochain coup réussi ») au lieu de te renvoyer tout de suite en Autorité ; si le jeu ne montre pas la disparition des échos, il te demande ensuite de vérifier (orange).
+- Sceaux relancés : plus de « recharge inconnue » (un sceau n'a pas de recharge propre).
+- Marteau de courroux : vert quand le jeu dit lui-même qu'il est utilisable, même si la vie de la cible est cachée.
+- Enregistreur : texte complet des alertes.
+
 ## 0.5.1 – décembre 2026
 - Moins d'orange en combat : une recharge que l'add-on a vue en jeu (durée apprise) et un lancement confirmé suffisent pour un conseil vert. Avant, presque tout passait en orange dès que le jeu cachait les recharges en combat.
 - Utilisabilité cachée en combat : ne rend plus le conseil orange, sauf pour Marteau de courroux quand la vie de la cible est cachée, ou quand ton mana est inconnu ou très bas.
