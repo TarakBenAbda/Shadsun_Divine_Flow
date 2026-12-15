@@ -1,5 +1,15 @@
 # Journal des modifications
 
+## 0.5.0 – décembre 2026
+- Couleurs de tes touches corrigées : le bleu (« Ensuite ») ne s'allume plus sur un sort inutilisable (par exemple Marteau de courroux quand la cible est au-dessus de 20 %), et seulement pour une suite que l'add-on peut vérifier. Vert = sort à lancer maintenant, vérifié ; orange = à vérifier par toi ; bleu = la suite ; rouge = alerte.
+- Moteur de combat revu (versions candidates rc.1 à rc.4) : portée, recharges, mana et talents vérifiés ; ce qui est caché par le jeu n'est plus jamais affirmé (orange avec la raison) ; « Ensuite » anticipe l'effet du premier sort ; enchaînements (ouverture au Croisé, Marteau de la justice puis Jugement, Jugement rapide…).
+- Courroux descellé : aucun écho inventé ; retour en Autorité quand l'écho disparaît, ou vérification demandée.
+- Protection : menace du jeu quand elle est lisible, pas de Jugement qui provoquerait la cible d'un autre tank, Bouclier sacré d'abord quand tu encaisses, défensifs sans doublon, Longanimité suivie.
+- Imposition des mains et Éclair lumineux de la barre Urgence toujours sur toi ; Épuration sur toi (Maj + clic pour l'allié ciblé).
+- Enregistreur de combat : /sdf record start | stop | export | clear | status (onglet Diagnostic). Envoie-moi l'export si un conseil te semble faux.
+- Guide : talents conseillés, quand changer de situation, sorts manquants, limites de l'add-on.
+- Réglages gardés (position, taille, touches, préférences).
+
 ## 0.5.0-rc.4 – décembre 2026 (version candidate, à valider en jeu)
 - Un sort dont l'identité n'est pas sûre ne compte plus que pour sa recharge estimée : il ne pose plus de sceau, de debuff, de défensif ni de Longanimité, et ne fait pas avancer un enchaînement. L'enregistreur l'écrit « identité incertaine ».
 - Protection : plus de Jugement quand un autre tank a la cible et que ton sceau est illisible.

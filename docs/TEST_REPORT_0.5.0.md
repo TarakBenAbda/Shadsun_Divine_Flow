@@ -4,6 +4,12 @@ Auteur : Tarak Ben Abda – décembre 2026
 Date d'exécution : 14 décembre 2026
 Environnement : Linux, Lua 5.1, client simulé strict `tests/wowmock.lua` (méthodes de widgets en liste blanche, événements inconnus refusés). **Aucun test n'a été fait dans le vrai jeu.** Un résultat « PASS » prouve la logique sur le client simulé, pas le comportement du client WoW Forever.
 
+## 0000. Version 0.5.0 (couleurs des touches, signalement du joueur)
+
+Signalement : Marteau de courroux allumé en bleu alors qu'il n'était pas prêt. Cause confirmée : la simulation de « Ensuite » ignorait l'utilisabilité réelle (cible au-dessus de 20 %), et un « Ensuite » à vérifier allumait quand même le bleu. Correctifs : utilisabilité appliquée à « Ensuite » (sauf le Jugement juste après un sceau simulé) ; bleu seulement pour une suite sans élément à vérifier.
+
+Scénarios COL1 à COL5 écrits avant le correctif : COL1 (le cas signalé) et COL3 échouaient ; COL2, COL4, COL5 passaient déjà (recharge, un seul vert, rien sans conseil). Après correctif : 334 réussis, 0 échec, sur les deux variantes d'API.
+
 ## 000. Version candidate rc.4 (14 décembre 2026, après le quatrième audit)
 
 | Suite | Résultat rc.4 |

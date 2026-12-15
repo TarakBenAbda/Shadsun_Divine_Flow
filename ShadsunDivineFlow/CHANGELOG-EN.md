@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 – December 2026
+- Key colours fixed: blue ("Next") no longer lights up on an unusable spell (for example Hammer of Wrath while the target is above 20%), and only for a next step the add-on can verify. Green = spell to cast now, verified; orange = for you to check; blue = next; red = alert.
+- Reworked combat engine (release candidates rc.1 to rc.4): range, cooldowns, mana and talents checked; what the game hides is never asserted (orange with the reason); "Next" anticipates the first spell's effect; sequences (Crusader opener, Hammer of Justice then Judgement, Swift Judgement...).
+- Unsealed Wrath: no made-up echoes; back to Command when the echo disappears, or a check is requested.
+- Protection: the game's threat when readable, no Judgement that would taunt another tank's target, Holy Shield first when you are tanking, no overlapping defensives, Forbearance tracked.
+- Lay on Hands and Flash of Light on the Emergency bar always on yourself; Cleanse on yourself (Shift + click for the targeted ally).
+- Combat recorder: /sdf record start | stop | export | clear | status (Diagnostic tab). Send me the export if a suggestion looks wrong.
+- Guide: recommended talents, when to switch situation, missing spells, add-on limits.
+- Settings kept (position, size, keys, preferences).
+
 ## 0.5.0-rc.4 – December 2026 (release candidate, to be validated in game)
 - A spell whose identity is not sure now only counts for its estimated cooldown: no seal, debuff, defensive or Forbearance, and no sequence step. The recorder writes "identity uncertain".
 - Protection: no Judgement when another tank holds the target and your seal is unreadable.
