@@ -12,6 +12,7 @@ local function help()
     U.Print(TR("commandes :"))
     print(TR("  /sdf : afficher / masquer la barre"))
     print(TR("  /sdf config : fenêtre de réglages"))
+    print(TR("  /sdf touches | macros | apprendre : ouvre directement l'onglet"))
     print(TR("  /sdf ret | prot | auto : spécialisation des barres"))
     print(TR("  /sdf lock : verrouiller / déverrouiller la barre"))
     print(TR("  /sdf reset : replacer la barre (taille d'origine)"))
@@ -32,6 +33,9 @@ SlashCmdList.SHADSUNDIVINEFLOW = function(msg)
         ns.Minimap.ToggleBar()
     elseif cmd == "config" or cmd == "options" then
         ns.UI.Show()
+    elseif cmd == "touches" or cmd == "keys" then ns.UI.Show("keys")
+    elseif cmd == "macros" or cmd == "macro" then ns.UI.Show("macros")
+    elseif cmd == "apprendre" or cmd == "learn" or cmd == "guide" then ns.UI.Show("learn")
     elseif cmd == "ret" or cmd == "prot" or cmd == "auto" then
         ns.db.spec = cmd
         if not ns.Bar.Apply() then U.Print(TR("La barre changera à la fin du combat.")) end

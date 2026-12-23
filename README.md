@@ -12,6 +12,7 @@ Created by Shadsun (Tarak Ben Abda). Install and update it in one click from the
 - 8 situation buttons, 8 utility buttons (blessings, auras, Cleanse…), previous / next situation: all bindable, keys work in combat.
 - "Watch" line for what the game hides in combat (Unsealed Wrath echoes): icons, and the button to press outlined in orange.
 - Full guide in the Situations tab: when to pick each situation, the idea, each spell step by step and why (game tooltip on each icon), what to watch, common mistakes, and the rhythm to learn to play without the add-on.
+- Game targeting keys set from the window, a library of drag-and-drop paladin macros, and a Learn tab (step-by-step path, seal comparison, detailed spell sheets).
 - `/sdf config` opens the settings; `/sdf diag` gives a copyable report.
 
 ## Français
@@ -23,5 +24,6 @@ Créé par Shadsun (Tarak Ben Abda). Installation et mise à jour en un clic dep
 - 8 situations : Vindicte (Élite / boss, Solo / leveling, Plusieurs ennemis, Contrôle) et Protection (Tank mono-cible, Tank pack, Reprendre l'aggro, Urgence).
 - Ligne « À surveiller » pour ce que le jeu cache en combat (échos de Courroux descellé) : icônes, et bouton à presser encadré en orange.
 - Guide complet dans l'onglet Situations : quand choisir chaque situation, l'idée, chaque sort étape par étape et pourquoi (info-bulle du jeu sur chaque icône), ce qu'il faut surveiller, les erreurs fréquentes et le rythme à retenir pour jouer sans l'add-on.
+- Touches de ciblage du jeu réglables dans la fenêtre, macros de paladin à tirer sur ta barre, onglet Apprendre (parcours par étapes, comparatif des sceaux, fiches de sorts).
 
 Licence : GPL v3.

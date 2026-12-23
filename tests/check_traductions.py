@@ -32,7 +32,7 @@ IGNORE = {"[combat] show; hide", "HARMFUL|RAID", "%.1f %s", "%.1f %s=%d", "(x?)"
           "/cast [@player] ", "/cast [mod:shift,@target,help,nodead][@player] ", "%s : étape %d/%d (%s)", "aucun (dernier : %s, %s)",
           "autre enchaînement", "barre du jeu", "cible changée", "défaut", "délai dépassé", "fin du combat", "spécialisation changée", "échec de ", "mort", "envoi", "macro", "sorts", "talents",
           ", objectif ", "aucun (dernier : %s, %s%s)", "non atteint", "non vérifiable", "étape lancée hors conditions",
-          "cible perdue", "menace reprise", "sceau changé", "situation changée", "un autre tank a la cible"}
+          "cible perdue", "/cancelaura [mod:shift] ", "/targetenemy [noharm][dead]", "[@mouseover,harm,nodead][harm,nodead] ", "[@mouseover,help,nodead][help,nodead][@player] ", "menace reprise", "sceau changé", "situation changée", "un autre tank a la cible"}
 EXTRA = ["Bouton %d", "Utilitaire %d", "une erreur interne a été interceptée. Tapez /sdf diag pour le rapport."]
 
 
@@ -40,6 +40,8 @@ def displayed(s):
     if re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.]+)?", s):
         return False
     if s in IGNORE or not re.search(r"[A-Za-zÀ-ÿ]", s):
+        return False
+    if re.fullmatch(r"DF [A-Z][a-z]+", s):   # nom de macro dans le jeu : identifiant, volontairement fixe
         return False
     if s.startswith("|") or "\\" in s or s.startswith("Interface"):
         return False
@@ -83,6 +85,7 @@ def required():
             if f in SKIP_FILES or not f.endswith(".lua"):
                 continue
             src = strip_comments(open(os.path.join(ADDON, d, f), encoding="utf-8").read())
+            src = re.sub(r"\bL\(" + STR + r",\s*" + STR + r"\)", "", src)   # textes déjà appariés FR / EN (vérifiés dans english())
             src = re.sub(r"\[=\[.*?\]=\]", "", src, flags=re.S)       # extraits sécurisés
             # Lignes de l'enregistreur (journal en français, comme le diagnostic)
             # Recorder lines (French log, like the diagnostic)
@@ -112,6 +115,25 @@ def english():
     return en
 
 
+def inline_pairs():
+    """Textes L("français", "English") de Core/Macros.lua et Core/Learn.lua : paramètres et doublons."""
+    bad, seen = [], {}
+    for f in ("Macros.lua", "Learn.lua"):
+        src = strip_comments(open(os.path.join(ADDON, "Core", f), encoding="utf-8").read())
+        n_calls = len(re.findall(r'\bL\("', src))
+        pairs = re.findall(r"\bL\(" + STR + r",\s*" + STR + r"\)", src)
+        if n_calls != len(pairs):
+            bad.append("%s : %d appels L(), %d paires lues" % (f, n_calls, len(pairs)))
+        for fr, en in pairs:
+            if sorted(FMT.findall(fr)) != sorted(FMT.findall(en)) or not en.strip() or fr == en:
+                bad.append(f + " : " + fr[:80])
+            if seen.get(fr, en) != en:
+                bad.append(f + " : deux traductions pour " + fr[:80])
+            seen[fr] = en
+    print("  Textes appariés (Macros, Apprendre) : %d" % len(seen))
+    return bad
+
+
 def main():
     req, en = required(), english()
     missing = sorted(s for s in req if s not in en)
@@ -121,7 +143,10 @@ def main():
         for s in missing:
             print("%s\t%s" % (req[s], s.replace("\n", "\\n")))
         return 0
-    ok = not missing and not badfmt
+    inline = inline_pairs()
+    for b in inline:
+        print("        PAIRE : " + b)
+    ok = not missing and not badfmt and not inline
     print("  %s  Traductions : %d textes affichés, %d sans anglais, %d avec des paramètres différents, %d entrées inutilisées"
           % ("OK  " if ok else "ÉCHEC", len(req), len(missing), len(badfmt), len(unused)))
     for s in (missing + badfmt)[:60]:

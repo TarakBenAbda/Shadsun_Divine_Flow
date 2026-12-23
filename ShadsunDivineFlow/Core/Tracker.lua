@@ -280,6 +280,15 @@ function T.OnCast(key, now, uncertain)
         T.seal, T.sealExp, T.sealInst = key, (dur > 0) and (now + dur) or 0, nil
         T.sealSrc = "cast"
     end
+    -- Visait un autre ennemi : la recharge et la Longanimité comptent, mais
+    -- rien n'est posé sur ta cible et l'enchaînement n'avance pas.
+    -- Aimed at another enemy: nothing on your target, the sequence waits.
+    local off = T.offSent[key] and (now - T.offSent[key]) < 3
+    T.offSent[key] = nil
+    if off then
+        if ns.Recorder then ns.Recorder.Log("cast", "Lancé sur un autre ennemi (au survol) : %s", key) end
+        return
+    end
     if key == "judgement" then
         local seal = T.Seal(now)
         local d = seal and JUDGE_DEBUFF[seal]
@@ -869,9 +878,37 @@ function T.OnSpellFailed(unitTarget, castGUID, spellId)
     if ns.Recorder then ns.Recorder.Log("fail", "Échec ou interruption : %s", tostring(key)) end
 end
 
-function T.OnSpellSent(unitTarget, _, castGUID, spellId)
+-- Lancé sur un AUTRE ennemi que ta cible (macro « au survol ») ? Preuve : nom
+-- du destinataire différent. Sinon, indice : ennemi survolé différent de ta
+-- cible et macro « au survol » créée pour ce sort. Dans ce cas, on ne suppose
+-- ni debuff ni étourdissement sur ta cible.
+-- Cast at another enemy than your target (mouseover macro)? Then no debuff or
+-- stun is assumed on your target.
+local OFFABLE = { judgement = true, justice = true, repentance = true }
+T.offSent = {}
+function T.OffTarget(key, destName)
+    if not OFFABLE[key] then return false end
+    local function plain(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, ...)
+        if not ok then return nil end
+        return U.Plain(v)
+    end
+    local dest, target = U.Plain(destName), plain(UnitName, "target")
+    if type(dest) == "string" and dest ~= "" and type(target) == "string" and dest ~= target then return true end
+    if plain(UnitExists, "mouseover") ~= true or plain(UnitCanAttack, "player", "mouseover") ~= true then return false end
+    if plain(UnitIsDeadOrGhost, "mouseover") == true then return false end
+    if plain(UnitIsUnit, "mouseover", "target") ~= false then return false end
+    return ns.Macros ~= nil and ns.Macros.HasMouseover(key)
+end
+
+function T.OnSpellSent(unitTarget, destName, castGUID, spellId)
     if unitTarget ~= "player" then return end
     local guid = U.Plain(castGUID)
+    if not (issecretvalue and issecretvalue(spellId)) then
+        local key = T.KeyOfSpell(spellId)
+        if key then T.offSent[key] = T.OffTarget(key, destName) and GetTime() or nil end
+    end
     if issecretvalue and issecretvalue(spellId) then
         -- Sort caché mais GUID lisible : rattaché (sans certitude) à la
         -- tentative la plus récente sans GUID. / Linked, without certainty.

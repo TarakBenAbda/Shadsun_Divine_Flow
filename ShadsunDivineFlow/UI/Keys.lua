@@ -21,7 +21,73 @@ K.LIST[#K.LIST + 1] = { id = "TOGGLE", button = "ShadsunDivineFlowToggle", label
 K.byId = {}
 for _, k in ipairs(K.LIST) do K.byId[k.id] = k end
 
-function K.Binding(id) return "CLICK " .. K.byId[id].button .. ":LeftButton" end
+-- Touches de combat du JEU (ciblage…), réglables depuis la fenêtre (0.6.0).
+-- command = action du jeu ; suggest = touche proposée si elle est libre.
+-- GAME combat keys (targeting…), set from the window. suggest = proposed key.
+K.COMBAT = {
+    { id = "NEXTENEMY", command = "TARGETNEARESTENEMY", suggest = "TAB", label = "Ennemi suivant",
+        desc = "Passe d'un ennemi à l'autre, devant toi. La touche la plus utile en combat." },
+    { id = "PREVENEMY", command = "TARGETPREVIOUSENEMY", suggest = "SHIFT-TAB", label = "Ennemi précédent",
+        desc = "Revient en arrière si tu as passé l'ennemi que tu voulais." },
+    { id = "HOVERTARGET", command = "TARGETMOUSEOVER", suggest = "BUTTON5", label = "Cibler sous la souris",
+        desc = "Prend l'ennemi sous ta souris, même sur sa barre de vie : pratique pour choisir le plus faible." },
+    { id = "LASTTARGET", command = "TARGETLASTTARGET", suggest = "BUTTON3", label = "Cible d'avant",
+        desc = "Reprend la cible que tu avais juste avant, par exemple après un soin." },
+    { id = "ASSIST", command = "ASSISTTARGET", suggest = "F", label = "Cible de ton allié",
+        desc = "Prend l'ennemi que ton allié ciblé (le tank) est en train de frapper." },
+    { id = "PLATES", command = "NAMEPLATES", suggest = "CTRL-TAB", label = "Barres de vie des ennemis",
+        desc = "Affiche ou masque la barre de vie au-dessus des ennemis : c'est là que tu vois qui est presque mort." },
+    { id = "ATTACK", command = "STARTATTACK", suggest = "BUTTON4", label = "Lancer l'attaque auto",
+        desc = "Commence à frapper ta cible sans jamais arrêter l'attaque par erreur." },
+}
+for _, k in ipairs(K.COMBAT) do K.byId[k.id] = k end
+
+function K.Binding(id)
+    local k = K.byId[id]
+    return k.command or ("CLICK " .. k.button .. ":LeftButton")
+end
+
+-- L'action existe-t-elle sur ce client ? (true si la liste est illisible)
+-- Does the action exist on this client? (true when the list is unreadable)
+local commands
+function K.Exists(id)
+    local cmd = K.byId[id].command
+    if not cmd or not (GetNumBindings and GetBinding) then return true end
+    if not commands then
+        local ok, n = pcall(GetNumBindings)
+        n = ok and tonumber(n) or 0
+        if n == 0 then return true end
+        commands = {}
+        for i = 1, n do
+            local okB, c = pcall(GetBinding, i)
+            if okB and type(c) == "string" then commands[c] = true end
+        end
+    end
+    return commands[cmd] == true
+end
+
+-- Action qui occupe une touche, ou nil / action using a key, or nil
+function K.UsedBy(combo)
+    local a = GetBindingAction(combo)
+    if type(a) ~= "string" or a == "" or a == "NONE" then return nil end
+    return a, (GetBindingName and GetBindingName(a)) or a
+end
+
+-- Touches conseillées : seulement pour les actions sans touche, et seulement
+-- si la touche proposée est libre. Rien n'est remplacé.
+-- Suggested keys: only for actions without a key, only when the key is free.
+function K.ApplySuggested()
+    if InCombatLockdown() then return nil end
+    local done, taken = {}, {}
+    for _, k in ipairs(K.COMBAT) do
+        if K.Exists(k.id) and #K.Keys(k.id) == 0 then
+            if K.UsedBy(k.suggest) then taken[#taken + 1] = k.id
+            elseif K.SetKey(k.id, k.suggest) then done[#done + 1] = k.id
+            else taken[#taken + 1] = k.id end
+        end
+    end
+    return done, taken
+end
 
 -- Libellé d'un raccourci : « Bouton 3 » (le sort varie selon la situation).
 function K.Label(id)
@@ -59,7 +125,7 @@ function K.SetKey(id, combo)
     if ok == false then return false, nil, TR("le jeu a refusé cette touche.") end
     if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
     ns.Fire("BINDING_CHANGED")
-    if previous and previous ~= "" and previous ~= binding then
+    if previous and previous ~= "" and previous ~= "NONE" and previous ~= binding then
         local label = (GetBindingName and GetBindingName(previous)) or previous
         return true, label
     end

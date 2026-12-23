@@ -83,6 +83,19 @@ function D.Report()
     end
     if #utils > 0 then add("Utilitaire : " .. table.concat(utils, " · ")) end
     local keys = {}
+    local combat = {}
+    for _, k in ipairs(ns.Keys.COMBAT) do
+        local list = ns.Keys.Keys(k.id)
+        combat[#combat + 1] = k.command .. "=" .. (#list > 0 and table.concat(list, "/") or "aucune")
+            .. (ns.Keys.Exists(k.id) and "" or " (absente de ce client)")
+    end
+    add("Touches de combat du jeu : " .. table.concat(combat, " · "))
+    local made = {}
+    for _, m in ipairs(ns.Macros.LIST) do
+        local st = ns.Macros.State(m)
+        if st ~= "absent" then made[#made + 1] = m.name .. (st == "edited" and " (modifiée)" or "") end
+    end
+    add("Macros créées : " .. (#made > 0 and table.concat(made, " · ") or "aucune"))
     for _, k in ipairs(ns.Keys.LIST) do
         local list = ns.Keys.Keys(k.id)
         if #list > 0 then keys[#keys + 1] = k.id .. "=" .. table.concat(list, "/") end

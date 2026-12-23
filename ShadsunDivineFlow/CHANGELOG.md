@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 0.6.0 – décembre 2026
+- Raccourcis > « Ciblage et combat » : règle ici les touches du jeu (ennemi suivant, précédent, cibler sous la souris, cible d'avant, cible de ton allié, barres de vie des ennemis, attaque auto). Bouton « Mettre les touches conseillées » : seulement sur des touches libres, rien n'est remplacé.
+- Nouvel onglet « Macros » : 22 macros pour Vindicte, Protection, ciblage et soutien, avec quand les utiliser et quand les éviter. Tire l'icône jusqu'à ta barre. Une macro que tu as modifiée n'est jamais écrasée.
+- Nouvel onglet « Apprendre » : parcours en 9 étapes avec exercices, comparatif des sceaux, conseils de ciblage et une fiche détaillée pour 33 sorts.
+- Onglet Situations : clic sur une icône pour ouvrir la fiche du sort.
+- Un Jugement, un Marteau de la justice ou un Repentir lancé sur un autre ennemi (au survol) ne compte plus comme posé sur ta cible.
+- /sdf touches, /sdf macros, /sdf apprendre.
+
 ## 0.5.2 – décembre 2026
 - D'après ton premier enregistrement en jeu :
 - Passage en Sceau de piété pour les échos : l'add-on attend maintenant ton coup (« Attends ton prochain coup réussi ») au lieu de te renvoyer tout de suite en Autorité ; si le jeu ne montre pas la disparition des échos, il te demande ensuite de vérifier (orange).

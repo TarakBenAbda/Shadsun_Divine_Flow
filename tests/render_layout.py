@@ -13,7 +13,7 @@ FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf"
 FONTB = "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf"
 CONTROLS = {"Button", "FlatButton", "IconButton", "IconGlow", "CheckButton", "EditBox", "Close"}
 problems = []
-for tab in ["barre", "general", "keys", "situations", "diag"]:
+for tab in ["barre", "general", "keys", "keysbar", "macros", "situations", "learn", "learnseals", "learnattacks", "diag"]:
     path = os.path.join(HERE, f"layout_{tab}.tsv")
     rows = []
     for line in open(path, encoding="utf-8"):

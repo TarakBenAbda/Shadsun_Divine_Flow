@@ -113,6 +113,35 @@ local function installGlobals()
         M.FireEvent("UPDATE_BINDINGS")
         return true
     end
+    -- Liste des actions du jeu / game binding list
+    local cmds = { "TARGETNEARESTENEMY", "TARGETPREVIOUSENEMY", "TARGETMOUSEOVER", "TARGETLASTTARGET", "ASSISTTARGET", "NAMEPLATES", "STARTATTACK" }
+    if M.missingCommand then for i = #cmds, 1, -1 do if cmds[i] == M.missingCommand then table.remove(cmds, i) end end end
+    _G.GetNumBindings = function() return #cmds end
+    _G.GetBinding = function(i) return cmds[i], "TARGETING" end
+    -- Macros du jeu : limites et blocage en combat du vrai client
+    -- Game macros: real client limits, blocked in combat
+    M.macros = M.keepMacros or { general = {}, char = {} }
+    local function noCombat(n) if M.combat then error("mock: " .. n .. " bloqué en combat") end end
+    local function nchars(s) return select(2, s:gsub("[^\128-\191]", "")) end
+    local function macroAt(i) if i > 120 then return M.macros.char[i - 120] end return M.macros.general[i] end
+    _G.GetNumMacros = function() return #M.macros.general, #M.macros.char end
+    _G.GetMacroInfo = function(i) local m = type(i) == "number" and macroAt(i); if m then return m.name, m.icon, m.body end end
+    _G.GetMacroIndexByName = function(n)
+        for i, m in ipairs(M.macros.general) do if m.name == n then return i end end
+        for i, m in ipairs(M.macros.char) do if m.name == n then return 120 + i end end
+        return 0
+    end
+    _G.CreateMacro = function(n, icon, body, per)
+        noCombat("CreateMacro")
+        assert(nchars(n) <= 16, "nom trop long"); assert(#body <= 255, "texte trop long"); assert(icon ~= nil)
+        local list = per and M.macros.char or M.macros.general
+        if #list >= (per and 18 or 120) then error("limite de macros atteinte") end
+        list[#list + 1] = { name = n, icon = icon, body = body }
+        return (per and 120 or 0) + #list
+    end
+    _G.EditMacro = function(i, n, icon, body) noCombat("EditMacro"); local m = macroAt(i); m.name, m.icon, m.body = n or m.name, icon or m.icon, body or m.body; return i end
+    _G.PickupMacro = function(i) noCombat("PickupMacro"); M.cursor = macroAt(i) end
+    _G.UnitName = function(n) return (unit[n] or {}).name end
     _G.SaveBindings = function() M.savedBindings = (M.savedBindings or 0) + 1 end
     _G.GetCurrentBindingSet = function() return 2 end
     -- Sorts / spells (ancienne API seulement : C_Spell absent comme en Classic)
@@ -151,7 +180,7 @@ local function installGlobals()
     _G.UnitPowerMax = function(n) return u(n).maxMana or 0 end
     _G.UnitClassification = function(n) return u(n).classif or "normal" end
     _G.UnitCreatureType = function(n) return u(n).ctype end
-    _G.UnitIsUnit = function(a, b) return a == "targettarget" and b == "player" and u("targettarget").isPlayer or false end
+    _G.UnitIsUnit = function(a, b) if a == "mouseover" then return u("mouseover").same or false end return a == "targettarget" and b == "player" and u("targettarget").isPlayer or false end
     _G.UnitAffectingCombat = function() return M.inFight or false end
     _G.UnitAura = function(n, i, filter)
         local list = auras[n] and auras[n][filter or "HELPFUL"] or {}
@@ -934,7 +963,7 @@ check("Signature « Créé par Shadsun »", f.signature.__text == "Créé par Sh
 check("Logo : médaillon en haut à gauche de la fenêtre, icône de minicarte", f.logo ~= nil and f.logo.__tex == ns.medallion
     and ns.icon == "Interface\\AddOns\\ShadsunDivineFlow\\Media\\icon")
 check("Logo : affiché dans Échap > Options > AddOns", M.settingsCategory.frame.logo.__tex == ns.logo)
-for _, tab in ipairs({ "keys", "situations", "diag", "general" }) do f.tabs:Select(tab) end
+for _, tab in ipairs({ "keys", "macros", "situations", "learn", "diag", "general" }) do f.tabs:Select(tab) end
 check("Tous les onglets s'ouvrent sans erreur", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 f.scaleButtons.plus:Click(); f.scaleButtons.plus:Click()
 check("Taille : « + » agrandit la fenêtre (pas de 10 %)", f.__scale == 1.2 and ns.db.scale.config == 1.2)
@@ -1160,7 +1189,7 @@ local FR_WORDS = { "Sceau", "Barre", "Raccourcis", "Situation précédente", "Ma
     "Vindicte", "Guidage", "Afficher", "Changer", "Retirer" }
 local leftovers = {}
 local fe = nsE.UI.Frame()
-for _, tab in ipairs({ "general", "keys", "situations" }) do
+for _, tab in ipairs({ "general", "keys", "macros", "situations", "learn" }) do
     fe.tabs:Select(tab)
     check("Barre en anglais : « Now » affiché (" .. tab .. ")", (nsE.Bar.frame.nowText.__text or ""):find("Now:", 1, true) ~= nil)
     for idx = startE + 1, #M.allFrames do
@@ -1305,10 +1334,13 @@ if os.getenv("SDF_LAYOUT") then
     dump("barre")
     nsL.UI.Show()
     F = nsL.UI.Frame()
-    for _, tab in ipairs({ "general", "keys", "situations", "diag" }) do
+    for _, tab in ipairs({ "general", "keys", "macros", "situations", "learn", "diag" }) do
         F.tabs:Select(tab)
         dump(tab)
     end
+    F.tabs:Select("keys"); nsL.UI.KeysView("bar"); dump("keysbar")
+    nsL.LearnTab.chapter = "compare"; F.tabs:Select("learn"); dump("learnseals")
+    nsL.LearnTab.chapter = "attacks"; F.tabs:Select("learn"); dump("learnattacks")
 end
 -- =============================================================================
 -- 13. Scénarios 0.5.0 (rapport généré : tests/TEST_RESULTS.md)
@@ -2776,6 +2808,148 @@ scenario("R4", "Enregistreur : texte d'alerte complet",
     local exp = sns.Recorder.Export(); sns.Recorder.Stop()
     return exp:find("se termine", 1, true) ~= nil and exp:find("%s", 1, true) == nil, (exp:match("Alerte[^\n]*") or "?")
 end)
+
+-- -----------------------------------------------------------------------------
+-- 0.6.0 : touches de combat, macros, apprendre / combat keys, macros, learn
+-- -----------------------------------------------------------------------------
+section("Touches de combat (0.6.0)")
+for k in pairs(bindings) do bindings[k] = nil end
+M.keepMacros = nil
+fresh({ page = 2 })
+local KC, MC, LN = sns.Keys, sns.Macros, sns.Learn
+bindings["F"] = "ACTIONBUTTON3"
+bindings["BUTTON4"] = "STARTATTACK"
+local done, taken = KC.ApplySuggested()
+check("K60-1 Touches conseillées : Tab, Maj+Tab, souris 3 et 5, Ctrl+Tab ajoutées sur des touches libres", bindings["TAB"] == "TARGETNEARESTENEMY"
+    and bindings["SHIFT-TAB"] == "TARGETPREVIOUSENEMY" and bindings["BUTTON5"] == "TARGETMOUSEOVER" and bindings["BUTTON3"] == "TARGETLASTTARGET"
+    and bindings["CTRL-TAB"] == "NAMEPLATES" and #done == 5)
+check("K60-2 Touche déjà prise (F) : jamais remplacée, signalée", bindings["F"] == "ACTIONBUTTON3" and #taken == 1 and taken[1] == "ASSIST")
+check("K60-3 Attaque auto déjà réglée : inchangée", bindings["BUTTON4"] == "STARTATTACK")
+local okK, repl = KC.SetKey("NEXTENEMY", "E")
+check("K60-4 Changer une touche de combat : l'ancienne est libérée, pas de fausse action remplacée", okK and repl == nil and bindings["E"] == "TARGETNEARESTENEMY" and bindings["TAB"] == nil)
+M.combat = true
+check("K60-5 En combat : rien n'est changé, sans erreur", KC.ApplySuggested() == nil and KC.SetKey("NEXTENEMY", "TAB") == false and KC.ClearKey("NEXTENEMY") == false)
+M.combat = false
+sns.UI.Show("keys")
+check("K60-6 Onglet Raccourcis : vue Ciblage et combat d'abord, 7 lignes", #sns.UI.combatRows == 7 and sns.UI.combatRows[1].change:IsVisible()
+    and not sns.UI.keyRows[1].change:IsVisible())
+sns.UI.keysTabs.buttons[2]:Click()
+check("K60-7 Vue Barre Divine Flow : anciennes lignes toujours là", sns.UI.keyRows[1].change:IsVisible() and not sns.UI.combatRows[1].change:IsVisible())
+sns.UI.keysTabs.buttons[1]:Click()
+sns.UI.combatRows[5].change:Click()
+local catcher = sns.UI.Frame().catcher
+catcher:GetScript("OnKeyDown")(catcher, "G")
+check("K60-8 Capture au clavier : touche attribuée à « Cible de ton allié »", bindings["G"] == "ASSISTTARGET")
+M.missingCommand = "TARGETMOUSEOVER"; bindings["BUTTON5"] = nil
+fresh({ page = 2 })
+check("K60-9 Action absente du client : jamais attribuée", not sns.Keys.Exists("HOVERTARGET") and sns.Keys.ApplySuggested() ~= nil and bindings["BUTTON5"] == nil)
+M.missingCommand = nil
+
+section("Macros (0.6.0)")
+fresh({ page = 2 })
+MC = sns.Macros
+local bad, names = {}, {}
+local LONG = { command = "Sceau d’autorité", justice = "Marteau de la justice", bop = "Bénédiction de protection" }
+for _, m in ipairs(MC.LIST) do
+    local body = MC.Body(m)
+    if #body > 255 then bad[#bad + 1] = m.name .. " : " .. #body end
+    if #m.name > 16 or names[m.name] then bad[#bad + 1] = "nom " .. m.name end
+    names[m.name] = true
+    for _, k in ipairs(m.keys) do if not sns.Spells.CATALOG[k] then bad[#bad + 1] = m.id .. " : sort " .. k end end
+    for line in body:gmatch("[^\n]+") do
+        if not (line == "#showtooltip" or line:find("^/cast ") or line:find("^/startattack") or line:find("^/targetenemy ") or line:find("^/assist ") or line:find("^/cancelaura ")) then
+            bad[#bad + 1] = m.id .. " : ligne " .. line
+        end
+    end
+    local _, open = body:gsub("%[", ""); local _, close = body:gsub("%]", "")
+    if open ~= close then bad[#bad + 1] = m.id .. " : crochets" end
+end
+check("M60-1 Toutes les macros : 255 octets au plus, nom court et unique, commandes connues, sorts du catalogue", #bad == 0, table.concat(bad, " ; "))
+check("M60-2 Rien n'est créé tant que tu ne tires pas une icône", #M.macros.char == 0 and #M.macros.general == 0)
+sns.UI.Show("macros")
+local MT = sns.MacrosTab
+local function iconOf(id) for i = 1, MT.view.used.icon do local b = MT.view.pool.icon[i]; if b.macro == MC.byId[id] then return b end end end
+check("M60-3 Onglet Macros : groupe Vindicte affiché, une icône par macro", MT.filter == "ret" and iconOf("wrathover") ~= nil and iconOf("tauntover") == nil)
+local ic = iconOf("wrathover")
+ic:GetScript("OnDragStart")(ic)
+check("M60-4 Tirer l'icône : macro créée pour le personnage, avec le nom du sort du client, posée sur le curseur", #M.macros.char == 1
+    and M.macros.char[1].body == "#showtooltip\n/cast [@mouseover,harm,nodead][harm,nodead] Marteau de courroux" and M.cursor == M.macros.char[1])
+ic = iconOf("wrathover"); ic:Click()
+check("M60-5 Deuxième fois : la même macro est reprise, pas de doublon", #M.macros.char == 1 and M.cursor == M.macros.char[1])
+M.macros.char[1].body = "#showtooltip\n/cast Marteau de courroux"
+MT.Layout(); ic = iconOf("wrathover"); ic:Click()
+check("M60-6 Macro modifiée par toi : jamais écrasée", M.macros.char[1].body == "#showtooltip\n/cast Marteau de courroux" and MC.State(MC.byId.wrathover) == "edited")
+local btn; for i = 1, MT.view.used.button do btn = MT.view.pool.button[i] end
+if btn then btn:Click() end
+check("M60-7 Bouton « Remettre le texte d'origine » : seulement à ta demande", btn ~= nil and MC.State(MC.byId.wrathover) == "ok")
+M.combat = true
+local okC, errC = MC.Pickup(MC.byId.strike)
+M.combat = false
+check("M60-8 En combat : refus expliqué, aucune erreur du jeu", okC == false and errC:find("combat", 1, true) ~= nil and #M.macros.char == 1)
+local okU, errU = MC.Pickup(MC.byId.bulwark)
+check("M60-9 Sort pas encore appris : refus expliqué, rien de créé", okU == false and errU:find("Rempart", 1, true) ~= nil and #M.macros.char == 1)
+for i = 2, 18 do M.macros.char[i] = { name = "X" .. i, icon = 1, body = "" } end
+check("M60-10 Liste du personnage pleine : créée dans la liste commune", MC.Pickup(MC.byId.strike) and #M.macros.general == 1)
+for i = 2, 120 do M.macros.general[i] = { name = "Y" .. i, icon = 1, body = "" } end
+local okF, errF = MC.Pickup(MC.byId.attack)
+check("M60-11 Tout est plein : message clair, aucune erreur", okF == false and errF:find("Plus de place", 1, true) ~= nil)
+check("M60-12 Aucune erreur interne", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
+
+section("Lancer au survol : rien n'est supposé sur ta cible (0.6.0)")
+local function judgeOver(opts)
+    M.keepMacros = opts.macro and { general = {}, char = { { name = "DF Reprise", icon = 1, body = "x" } } } or nil
+    fresh({ page = 2 })
+    M.keepMacros = nil
+    buff("Sceau du Croisé"); setTarget({ hostile = true, hp = 9000, max = 9000, classif = "elite", name = opts.target })
+    unit.mouseover = opts.over and { exists = true, hostile = true, name = opts.dest, same = opts.same } or nil
+    M.FireEvent("PLAYER_TARGET_CHANGED"); upd()
+    sns.Tracker.OnCast("crusader", M.time)
+    M.FireEvent("UNIT_SPELLCAST_SENT", "player", opts.dest, "g1", 20271)
+    M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "g1", 20271)
+    unit.mouseover = nil
+    return sns.Tracker.Debuff("jotc", M.time), sns.Tracker.casts.judgement == M.time
+end
+local d1, c1 = judgeOver({ target = "Ogre", dest = "Ogre" })
+check("O60-1 Jugement normal : debuff du Croisé suivi sur ta cible", d1 == true and c1)
+local d2, c2 = judgeOver({ target = "Ogre", dest = "Loup", over = true })
+check("O60-2 Jugement sur un autre ennemi (nom différent) : recharge suivie, pas de debuff sur ta cible", d2 == false and c2)
+local d3 = judgeOver({ target = "Ogre", dest = "Ogre", over = true, macro = true })
+check("O60-3 Même nom, autre ennemi survolé et macro au survol créée : pas de debuff supposé", d3 == false)
+local d4 = judgeOver({ target = "Ogre", dest = "Ogre", over = true })
+check("O60-4 Souris posée ailleurs sans macro au survol : suivi normal", d4 == true)
+
+section("Apprendre (0.6.0)")
+fresh({ page = 2 })
+LN = sns.Learn
+local miss = {}
+for key, d in pairs(LN.SPELLS) do
+    if not sns.Spells.CATALOG[key] then miss[#miss + 1] = "hors catalogue " .. key end
+    if not LN.chapterOf[key] then miss[#miss + 1] = "sans chapitre " .. key end
+    for _, f in ipairs({ "what", "when", "hold", "combo", "mistake" }) do if not d[f] then miss[#miss + 1] = key .. "." .. f end end
+end
+for _, c in ipairs(LN.CHAPTERS) do for _, k in ipairs(c.spells or {}) do if not LN.SPELLS[k] then miss[#miss + 1] = "fiche " .. k end end end
+for _, sit in ipairs(sns.Situations.LIST) do for _, k in ipairs(sit.slots) do if not LN.SPELLS[k] then miss[#miss + 1] = "situation " .. sit.id .. " : " .. k end end end
+check("L60-1 Fiches complètes pour chaque sort des situations et des chapitres", #miss == 0, table.concat(miss, " ; "))
+sns.UI.Show("learn")
+local LT = sns.LearnTab
+local function learnText() local o = {}; for i = 1, LT.view.used.text do o[#o + 1] = LT.view.pool.text[i].__text end; for i = 1, LT.view.used.head do o[#o + 1] = LT.view.pool.head[i]:GetText() end; return table.concat(o, "\n") end
+check("L60-2 Ouverture sur le parcours, étape 1 dépliée, étape 2 repliée", learnText():find("Dix monstres normaux", 1, true) ~= nil and not learnText():find("Règle les touches", 1, true))
+LT.view.pool.head[2]:Click()
+check("L60-3 Clic sur l'étape 2 : elle s'ouvre", learnText():find("Règle les touches", 1, true) ~= nil)
+for _, c in ipairs(LN.CHAPTERS) do LT.chapter = c.id; LT.SetAll(true); LT.SetAll(false); LT.SetAll(true) end
+check("L60-4 Tous les chapitres s'ouvrent et se ferment sans erreur", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
+sns.UI.Show("situations")
+local sicon = sns.UI.guidePool.icon[1]
+sicon:Click()
+check("L60-5 Clic sur une icône de Situations : fiche du sort ouverte et affichée", sns.UI.Frame().tabs.current == "learn" and LT.open[sicon.key] and learnText():find(sns.Spells.Name(sicon.key), 1, true) ~= nil)
+LT.OpenSpell("wrath")
+local mb = LT.view.pool.button[1]
+for i = 1, LT.view.used.button do if LT.view.pool.button[i].__point[3] and LT.anchors.wrath and -LT.view.pool.button[i].__point[3] > LT.anchors.wrath then mb = LT.view.pool.button[i]; break end end
+mb:Click()
+check("L60-6 « Voir ses macros » : onglet Macros filtré sur le sort", sns.UI.Frame().tabs.current == "macros" and sns.MacrosTab.spell == "wrath" and #sns.MacrosTab.Shown() == 1)
+SlashCmdList.SHADSUNDIVINEFLOW("apprendre")
+check("L60-7 /sdf apprendre et /sdf diag", sns.UI.Frame().tabs.current == "learn" and sns.Diag.Report():find("Touches de combat du jeu", 1, true) ~= nil)
+check("L60-8 Aucune erreur interne", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
 
 -- Rapport / report
 do

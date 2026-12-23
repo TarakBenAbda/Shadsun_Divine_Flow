@@ -1,4 +1,4 @@
-# Shadsun Divine Flow 0.5.2
+# Shadsun Divine Flow 0.6.0
 
 Barre de combat pour paladin Protection et Vindicte (WoW Forever 1.60.1, interface 16001). Elle s'ajoute à tes barres d'action sans les remplacer.
 
@@ -17,10 +17,13 @@ Barre de combat pour paladin Protection et Vindicte (WoW Forever 1.60.1, interfa
 - Barre déplaçable en la tirant (hors combat, si elle n'est pas verrouillée).
 
 ## Raccourcis
-Onglet « Raccourcis » de la fenêtre (bouton « Changer », puis la touche) ou Échap > Raccourcis > AddOns. Bouton 1 à 8 : le sort change avec la situation affichée.
+Onglet « Raccourcis », vue « Ciblage et combat » : touches du jeu (ennemi suivant, cibler sous la souris…). Vue « Barre Divine Flow » (bouton « Changer », puis la touche) ou Échap > Raccourcis > AddOns. Bouton 1 à 8 : le sort change avec la situation affichée.
+
+## Macros et apprentissage
+Onglet « Macros » : tire une icône jusqu'à ta barre (hors combat) ; la macro est créée à ce moment-là. Onglet « Apprendre » : parcours par étapes, comparatif des sceaux, ciblage et fiches de sorts.
 
 ## Commandes
-`/sdf` (afficher / masquer), `/sdf config`, `/sdf ret | prot | auto`, `/sdf lock`, `/sdf reset`, `/sdf diag`, `/sdf record start|stop|export|clear|status`, `/sdf minimap on|off`, `/sdf lang auto|fr|en`.
+`/sdf` (afficher / masquer), `/sdf config`, `/sdf touches | macros | apprendre`, `/sdf ret | prot | auto`, `/sdf lock`, `/sdf reset`, `/sdf diag`, `/sdf record start|stop|export|clear|status`, `/sdf minimap on|off`, `/sdf lang auto|fr|en`.
 
 ## Limites voulues par le jeu
 L'add-on conseille, il ne lance rien tout seul. Le contenu des boutons ne change pas en combat, sauf la situation affichée, et seulement par ton action (« < », « > » ou leurs touches).

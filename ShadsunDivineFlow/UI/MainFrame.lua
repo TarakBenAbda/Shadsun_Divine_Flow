@@ -2,9 +2,9 @@
 -- Shadsun Divine Flow — UI/MainFrame.lua
 -- Auteur : Tarak Ben Abda – décembre 2026
 -- FR : Fenêtre de réglages (même style que les autres add-ons Shadsun) :
---      onglets Général, Raccourcis, Situations (aide-mémoire des priorités) et
---      Diagnostic ; boutons de taille ; entrée dans Échap > Options > AddOns.
--- EN : Settings window: General, Keys, Situations, Diagnostic tabs.
+--      onglets Général, Raccourcis (touches de combat du jeu et de la barre),
+--      Macros, Situations, Apprendre et Diagnostic ; boutons de taille ; entrée dans Échap > Options > AddOns.
+-- EN : Settings window: General, Keys, Macros, Situations, Learn, Diagnostic tabs.
 -- =============================================================================
 local _, ns = ...
 local TR = ns.T
@@ -232,7 +232,8 @@ end
 -- -----------------------------------------------------------------------------
 -- Onglet Raccourcis / Keys tab
 -- -----------------------------------------------------------------------------
-local function buildKeys(page)
+-- Touches de la barre Divine Flow / Divine Flow bar keys
+local function buildBarKeys(page)
     local inner = WIDTH - 32
     local colW = math.floor((inner - 16) / 2)
     local x1, x2 = 16, 16 + colW + 16
@@ -261,6 +262,96 @@ local function buildKeys(page)
     help:SetWordWrap(true)
 end
 
+-- Touches de combat du jeu : une ligne par action (rôle, touche, Changer, Retirer)
+-- Game combat keys: one row per action
+UI.combatRows = {}
+local function buildCombatKeys(page)
+    local inner = WIDTH - 32
+    local s1 = W.Section(page, "Touches de combat du jeu", inner)
+    s1:SetPoint("TOPLEFT", 16, -76)
+    local y = -98
+    for _, k in ipairs(K.COMBAT) do
+        local id = k.id
+        local label = W.Text(page, "GameFontHighlight", k.label, "LEFT", 220)
+        label:SetPoint("TOPLEFT", 16, y - 2)
+        label:SetWordWrap(false)
+        local desc = W.Text(page, "GameFontDisableSmall", k.desc, "LEFT", inner)
+        desc:SetPoint("TOPLEFT", 16, y - 23)
+        desc:SetWordWrap(false)
+        local key = W.Text(page, "GameFontNormal", nil, "LEFT", 226)
+        key:SetPoint("TOPLEFT", 240, y - 2)
+        key:SetWordWrap(false)
+        local clear = W.Button(page, "Retirer", 70, 20, function()
+            if K.ClearKey(id) then setStatus(TR("Raccourci retiré.")) else setStatus(TR("Impossible en combat."), U.colors.off) end
+            UI.Refresh()
+        end)
+        clear:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, y)
+        local change = W.Button(page, "Changer", 80, 20, function()
+            if frame.capturing == id then stopCapture(); setStatus(nil) else stopCapture(); startCapture(id) end
+        end)
+        change:SetPoint("RIGHT", clear, "LEFT", -4, 0)
+        local row = { id = id, label = label, key = key, change = change, clear = clear }
+        function row:Refresh()
+            local exists = K.Exists(id)
+            local none = #K.Keys(id) == 0
+            if not exists then key:SetText(U.Color(U.colors.dim, TR("absente de ce client")))
+            elseif not none then key:SetText(K.KeyText(id))
+            elseif K.UsedBy(k.suggest) then key:SetText(U.Color(U.colors.off, TR("aucune touche")))
+            else
+                local sug = (GetBindingText and GetBindingText(k.suggest, "KEY_")) or k.suggest
+                key:SetText(U.Color(U.colors.off, TR("aucune touche")) .. U.Color(U.colors.dim, " · " .. TR("libre : %s", sug)))
+            end
+            change:SetEnabled(exists)
+            clear:SetEnabled(exists and not none)
+            change:SetText(frame.capturing == id and TR("Annuler") or TR("Changer"))
+        end
+        onRefresh(function() row:Refresh() end)
+        UI.combatRows[#UI.combatRows + 1] = row
+        y = y - 44
+    end
+    local apply = W.Button(page, "Mettre les touches conseillées", 230, 22, function()
+        local done, taken = K.ApplySuggested()
+        if not done then setStatus(TR("Impossible en combat."), U.colors.off) return end
+        if #done == 0 and #taken == 0 then setStatus(TR("Toutes ces actions ont déjà une touche."), U.colors.on)
+        elseif #taken == 0 then setStatus(TR("%d touche(s) ajoutée(s).", #done), U.colors.on)
+        else
+            local names = {}
+            for i, id in ipairs(taken) do names[i] = K.Label(id) end
+            setStatus(TR("%d touche(s) ajoutée(s). À choisir toi-même : %s.", #done, table.concat(names, ", ")), U.colors.gold)
+        end
+        UI.Refresh()
+    end, "Remplit seulement les actions sans touche, et seulement avec une touche libre. Rien n'est remplacé.")
+    apply:SetPoint("TOPLEFT", 16, y - 2)
+    UI.combatApply = apply
+    local help = W.Text(page, "GameFontHighlightSmall",
+        "Ce sont les touches du jeu lui-même : elles marchent en combat, mais se changent hors combat. Pour viser le plus faible : barres de vie affichées, souris sur la plus courte, puis « Cibler sous la souris ».",
+        "LEFT", inner - 246)
+    help:SetPoint("TOPLEFT", 262, y)
+    help:SetWordWrap(true)
+end
+
+-- Onglet Raccourcis : deux vues / Keys tab: two views
+local function buildKeys(page)
+    local views, current = {}, "combat"
+    for _, id in ipairs({ "combat", "bar" }) do
+        local v = CreateFrame("Frame", nil, page)
+        v:SetPoint("TOPLEFT", 0, -30)
+        v:SetSize(WIDTH, HEIGHT - 60)
+        views[id] = v
+    end
+    function UI.KeysView(id)
+        current = id
+        for k, v in pairs(views) do v:SetShown(k == id) end
+        if UI.keysTabs then UI.keysTabs:Refresh() end
+    end
+    UI.keysTabs = W.Segmented(page, { { "combat", "Ciblage et combat" }, { "bar", "Barre Divine Flow" } },
+        function() return current end, function(id) stopCapture(); UI.KeysView(id) end, 200, 22)
+    UI.keysTabs:SetPoint("TOPLEFT", 16, -74)
+    buildCombatKeys(views.combat)
+    buildBarKeys(views.bar)
+    UI.KeysView("combat")
+end
+
 -- -----------------------------------------------------------------------------
 -- Onglet Situations (aide-mémoire) / Situations tab
 -- -----------------------------------------------------------------------------
@@ -281,6 +372,7 @@ local function spellIdOf(key)
     local e = S.CATALOG[key]
     return best or (e and e.id)
 end
+UI.SpellId = spellIdOf
 
 -- Réserve de widgets du guide (réutilisés à chaque mise en page)
 -- Guide widget pools (reused on each layout)
@@ -327,9 +419,11 @@ local function takeIcon(parent)
                 GameTooltip:SetText(S.Name(self.key), 1, 0.82, 0)
             end
             if not S.Known(self.key) then GameTooltip:AddLine(TR(ns.Guide.NOT_KNOWN), 1, 0.5, 0.3, true) end
+            if ns.Learn.chapterOf[self.key] then GameTooltip:AddLine(TR("Clic : ouvrir sa fiche (onglet Apprendre)"), 0.6, 1, 0.6, true) end
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function(self) ns.LearnTab.OpenSpell(self.key) end)
         pool.icon[used.icon] = b
     end
     b:ClearAllPoints()
@@ -537,7 +631,7 @@ local function buildSituations(page)
         self:SetVerticalScroll(math.min(math.max(self:GetVerticalScroll() - delta * 48, 0), maxV))
         updateThumb()
     end)
-    local hint = W.Text(page, "GameFontDisableSmall", "Molette : faire défiler · clic sur un titre : ouvrir ou fermer", "LEFT", inner)
+    local hint = W.Text(page, "GameFontDisableSmall", "Molette : faire défiler · clic sur un titre : ouvrir ou fermer · clic sur une icône : fiche du sort", "LEFT", inner)
     hint:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 2, -4)
     UI.guide = { scroll = scroll, content = content, width = inner - 40, holder = holder, updateThumb = updateThumb }
     UI.sitWidgets = { sel = sel, show = show, guide = UI.guide }
@@ -602,7 +696,7 @@ end
 -- -----------------------------------------------------------------------------
 -- Construction / build
 -- -----------------------------------------------------------------------------
-local TABS = { { "general", "Général" }, { "keys", "Raccourcis" }, { "situations", "Situations" }, { "diag", "Diagnostic" } }
+local TABS = { { "general", "Général" }, { "keys", "Raccourcis" }, { "macros", "Macros" }, { "situations", "Situations" }, { "learn", "Apprendre" }, { "diag", "Diagnostic" } }
 
 local function build()
     frame = W.Window("ShadsunDivineFlowFrame", WIDTH, HEIGHT, ns.title .. " " .. ns.version, "main")
@@ -639,6 +733,9 @@ local function build()
     buildKeys(pages.keys)
     buildSituations(pages.situations)
     buildDiag(pages.diag)
+    local ctx = { WIDTH = WIDTH, HEIGHT = HEIGHT, onRefresh = onRefresh, setStatus = setStatus }
+    ns.MacrosTab.Build(pages.macros, ctx)
+    ns.LearnTab.Build(pages.learn, ctx)
 
     frame.tabs = W.Tabs(frame, TABS, function(key)
         stopCapture()

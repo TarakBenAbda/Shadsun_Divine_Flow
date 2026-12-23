@@ -54,3 +54,11 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 
 - Étape 3 : dans l'enregistrement, compter les lignes « Lancé (identité incertaine) ». Nombreuses = GUID illisibles sur ce client : les sceaux et défensifs suivis passeront alors en orange.
 - Étape 4 : l'objectif de l'ouverture au Croisé ne peut être « atteint » que si le jeu donne l'identifiant de la cible ; sinon « non vérifiable » (normal, pas une erreur).
+
+## 0.6.0 : touches, macros, apprendre (à vérifier en jeu, rien de ceci n'a été testé dans le vrai client)
+
+1. Raccourcis > Ciblage et combat : « Mettre les touches conseillées », puis Tab change de cible en combat. Aucune ligne « absente de ce client ».
+2. Macros : tirer « Marteau de courroux au survol » sur la barre ; l'icône et l'info-bulle du sort s'affichent.
+3. Survoler un ennemi sous 20 % (monstre, puis sa barre de vie) et appuyer : le Marteau part sur lui, la cible ne change pas.
+4. Jugement au survol sur un deuxième ennemi : l'add-on ne croit pas que le debuff est sur la cible (ligne « Lancé sur un autre ennemi » de l'enregistreur).
+5. Appuis longs de texte dans « Apprendre » : rien ne se chevauche, la molette va jusqu'en bas.

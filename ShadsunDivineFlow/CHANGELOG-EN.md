@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 – December 2026
+- Keys > "Targeting and combat": set the game's own keys here (next enemy, previous, target under the mouse, previous target, ally's target, enemy health bars, auto attack). "Set the suggested keys" button: free keys only, nothing is replaced.
+- New "Macros" tab: 22 macros for Retribution, Protection, targeting and support, with when to use them and when to avoid them. Drag the icon onto your bar. A macro you edited is never overwritten.
+- New "Learn" tab: 9-step path with exercises, seal comparison, targeting advice and a detailed sheet for 33 spells.
+- Situations tab: click an icon to open the spell sheet.
+- A Judgement, Hammer of Justice or Repentance cast at another enemy (mouseover) no longer counts as applied to your target.
+- /sdf keys, /sdf macros, /sdf learn.
+
 ## 0.5.2 – December 2026
 - From your first in-game recording:
 - Switching to Seal of Righteousness for echoes: the add-on now waits for your hit ("Wait for your next successful melee hit") instead of sending you straight back to Command; if the game does not show the echoes disappearing, it then asks you to check (orange).

@@ -3,7 +3,7 @@
 ## Notes: Paladin Protection and Retribution: clickable, bindable bars per situation with live guidance (WoW Forever).
 ## Notes-frFR: Paladin Protection et Vindicte : barres cliquables et bindables par situation, avec guidage en direct (WoW Forever).
 ## Author: Shadsun
-## Version: 0.5.2
+## Version: 0.6.0
 ## X-Code-Author: Tarak Ben Abda
 ## X-License: GPLv3
 ## IconTexture: Interface\AddOns\ShadsunDivineFlow\Media\icon
@@ -30,6 +30,8 @@ Core\Tracker.lua
 Core\Sequence.lua
 Core\Situations.lua
 Core\Guide.lua
+Core\Macros.lua
+Core\Learn.lua
 Core\Engine.lua
 Core\Recorder.lua
 
@@ -39,6 +41,9 @@ UI\Bar.lua
 UI\GameBars.lua
 UI\Hud.lua
 UI\Keys.lua
+UI\DocView.lua
+UI\MacrosTab.lua
+UI\LearnTab.lua
 UI\MainFrame.lua
 UI\Minimap.lua
 UI\Commands.lua
