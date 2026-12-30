@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.7.0 – décembre 2026
+- Macros : un bouton qui contient une macro s'allume de nouveau. Une macro à deux sorts s'allume pour les deux, avec « Maj » écrit dessus quand il faut tenir cette touche.
+- Essential et Utility Cooldowns : mêmes couleurs que sur tes barres d'action.
+- Nouvel onglet « Guidage » : choisis ce que montre l'encadré (icône, touche, nom, explication, ligne « À surveiller »), un modèle tout prêt, et sa taille.
+- Prochaines étapes : 1 à 3 petites icônes à côté de la grande, soit la suite prévue avec le temps restant, soit seulement les sorts déjà prêts.
+- /sdf guidage.
+
 ## 0.6.0 – décembre 2026
 - Raccourcis > « Ciblage et combat » : règle ici les touches du jeu (ennemi suivant, précédent, cibler sous la souris, cible d'avant, cible de ton allié, barres de vie des ennemis, attaque auto). Bouton « Mettre les touches conseillées » : seulement sur des touches libres, rien n'est remplacé.
 - Nouvel onglet « Macros » : 22 macros pour Vindicte, Protection, ciblage et soutien, avec quand les utiliser et quand les éviter. Tire l'icône jusqu'à ta barre. Une macro que tu as modifiée n'est jamais écrasée.

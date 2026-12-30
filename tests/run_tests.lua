@@ -212,7 +212,9 @@ local function installGlobals()
     end
     _G.RegisterStateDriver = function(f, attr, cond) if attr == "visibility" then M.drivers[f] = cond; M.EvalDrivers() end end
     _G.UnregisterStateDriver = function(f, attr) if attr == "visibility" then M.drivers[f] = nil end end
-    _G.GetActionInfo = function(slot) local a = M.actions and M.actions[slot]; if a then return a[1], a[2] end end
+    _G.GetActionInfo = function(slot) local a = M.actions and M.actions[slot]; if a then return a[1], a[2], a[3] end end
+    _G.GetActionText = function(slot) local a = M.actions and M.actions[slot]; return a and a[4] end
+    _G.C_CooldownViewer, _G.EssentialCooldownViewer, _G.UtilityCooldownViewer = nil, nil, nil
 end
 
 local function loadAddon(sv)
@@ -963,7 +965,7 @@ check("Signature « Créé par Shadsun »", f.signature.__text == "Créé par Sh
 check("Logo : médaillon en haut à gauche de la fenêtre, icône de minicarte", f.logo ~= nil and f.logo.__tex == ns.medallion
     and ns.icon == "Interface\\AddOns\\ShadsunDivineFlow\\Media\\icon")
 check("Logo : affiché dans Échap > Options > AddOns", M.settingsCategory.frame.logo.__tex == ns.logo)
-for _, tab in ipairs({ "keys", "macros", "situations", "learn", "diag", "general" }) do f.tabs:Select(tab) end
+for _, tab in ipairs({ "hud", "keys", "macros", "situations", "learn", "diag", "general" }) do f.tabs:Select(tab) end
 check("Tous les onglets s'ouvrent sans erreur", ns.Diag.counters.errors == 0, ns.Diag.errors[1] and ns.Diag.errors[1].err)
 f.scaleButtons.plus:Click(); f.scaleButtons.plus:Click()
 check("Taille : « + » agrandit la fenêtre (pas de 10 %)", f.__scale == 1.2 and ns.db.scale.config == 1.2)
@@ -1189,7 +1191,7 @@ local FR_WORDS = { "Sceau", "Barre", "Raccourcis", "Situation précédente", "Ma
     "Vindicte", "Guidage", "Afficher", "Changer", "Retirer" }
 local leftovers = {}
 local fe = nsE.UI.Frame()
-for _, tab in ipairs({ "general", "keys", "macros", "situations", "learn" }) do
+for _, tab in ipairs({ "general", "hud", "keys", "macros", "situations", "learn" }) do
     fe.tabs:Select(tab)
     check("Barre en anglais : « Now » affiché (" .. tab .. ")", (nsE.Bar.frame.nowText.__text or ""):find("Now:", 1, true) ~= nil)
     for idx = startE + 1, #M.allFrames do
@@ -1334,7 +1336,7 @@ if os.getenv("SDF_LAYOUT") then
     dump("barre")
     nsL.UI.Show()
     F = nsL.UI.Frame()
-    for _, tab in ipairs({ "general", "keys", "macros", "situations", "learn", "diag" }) do
+    for _, tab in ipairs({ "general", "hud", "keys", "macros", "situations", "learn", "diag" }) do
         F.tabs:Select(tab)
         dump(tab)
     end
@@ -2950,6 +2952,128 @@ check("L60-6 « Voir ses macros » : onglet Macros filtré sur le sort", sns.UI.
 SlashCmdList.SHADSUNDIVINEFLOW("apprendre")
 check("L60-7 /sdf apprendre et /sdf diag", sns.UI.Frame().tabs.current == "learn" and sns.Diag.Report():find("Touches de combat du jeu", 1, true) ~= nil)
 check("L60-8 Aucune erreur interne", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
+
+-- -----------------------------------------------------------------------------
+-- 0.7.0 : macros allumées, Essential Cooldowns, encadré, prochaines étapes
+-- -----------------------------------------------------------------------------
+section("Macros allumées sur les barres du jeu (0.7.0)")
+local function gameButton(name, slot)
+    local b = CreateFrame("Button", name, UIParent)
+    b.action = slot
+    _G[name] = b
+    return b
+end
+local function overlayColor(o) return o and o:IsShown() and o.__border and string.format("%.2f,%.2f,%.2f", o.__border[1], o.__border[2], o.__border[3]) or "éteint" end
+local GREEN_, BLUE_ = "0.30,1.00,0.30", "0.35,0.65,1.00"
+M.keepMacros = { general = {}, char = {} }
+fresh({ page = 2 })
+M.keepMacros = nil
+local GB = sns.GameBars
+local id = function(k) return sns.Spells.CATALOG[k].id end
+for _, m in ipairs({ "judge", "strike" }) do sns.Macros.Ensure(sns.Macros.byId[m]) end
+local b1, b2 = gameButton("ActionButton1", 1), gameButton("ActionButton2", 2)
+M.actions = { [1] = { "macro", id("judgement"), "spell", "DF Jugement" }, [2] = { "macro", id("strike"), "spell", "DF Frappe" } }
+GB.Scan()
+check("G70-1 Macro qui renvoie le numéro du sort (vrai client Forever) : bouton reconnu", GB.map.strike and GB.map.strike[1] == b2)
+check("G70-2 Macro à deux sorts : reconnue pour Jugement et pour Autorité (avec Maj)", GB.map.judgement and GB.map.judgement[1] == b1
+    and GB.map.command and GB.map.command[1] == b1 and GB.mods[b1].command == "shift" and GB.mods[b1].judgement == nil)
+GB.Paint({ judgement = { 0.35, 0.65, 1, 1, 3 }, command = { 0.30, 1, 0.30, 1, 4 } })
+check("G70-3 Autorité maintenant, Jugement ensuite, même bouton : vert, avec « Maj »", overlayColor(GB.overlays[b1]) == GREEN_ and GB.overlays[b1].mod.__text == "Maj", overlayColor(GB.overlays[b1]))
+GB.Paint({ judgement = { 0.30, 1, 0.30, 1, 4 } })
+check("G70-4 Jugement maintenant : vert, sans « Maj »", overlayColor(GB.overlays[b1]) == GREEN_ and GB.overlays[b1].mod.__text == "")
+setTarget({ hostile = true, hp = 9000, max = 9000 }); buff("Sceau d’autorité", { dur = 30, exp = M.time + 25 }); upd()
+check("G70-5 En situation réelle : Jugement conseillé → le bouton de la macro s'allume en vert", nk() == "judgement" and overlayColor(GB.overlays[b1]) == GREEN_, tostring(nk()) .. " " .. overlayColor(GB.overlays[b1]))
+M.actions[2] = { "macro", 121, nil, "Ancien" }
+M.macros.char[1] = { name = "Ancien", icon = 1, body = "/cast [mod:ctrl] " .. sns.Spells.Name("exorcism") .. "; " .. sns.Spells.Name("wrath") }
+GB.Scan()
+check("G70-6 Ancien format (numéro de macro) : toujours reconnu", GB.map.wrath and GB.map.wrath[1] == b2 and GB.mods[b2].exorcism == "ctrl")
+M.actions[2] = { "macro", id("strike"), "spell", "Ancien" }
+GB.Scan()
+check("G70-7 Nom en double, texte d'une autre macro : le sort montré par le jeu fait foi", GB.map.strike and GB.map.strike[1] == b2 and GB.map.wrath == nil)
+M.actions[2] = { "macro", id("strike"), "spell", nil }
+GB.Scan()
+check("G70-8 Texte de la macro illisible : le sort montré suffit", GB.map.strike and GB.map.strike[1] == b2)
+local pm = GB.ParseMacro("#showtooltip\n/cancelaura [mod:shift] " .. sns.Spells.Name("bubble") .. "\n/cast [nomod:shift] " .. sns.Spells.Name("bubble"))
+check("G70-9 /cancelaura ignoré, [nomod] n'est pas « Maj »", #pm == 1 and pm[1].key == "bubble" and pm[1].mod == nil)
+_G.ActionButton1, _G.ActionButton2, M.actions = nil, nil, nil
+
+section("Essential Cooldowns (0.7.0)")
+fresh({ page = 2 })
+local ES = sns.Essential
+check("E70-1 Gestionnaire absent du client : rien, sans erreur", not ES.Available() and pcall(ES.Paint, { judgement = { 0, 1, 0, 1, 4 } }) and ES.count == 0)
+local icons = {}
+for i = 1, 3 do icons[i] = CreateFrame("Frame", nil, UIParent); icons[i].cooldownID = 100 + i end
+_G.C_CooldownViewer = { GetCooldownViewerCooldownInfo = function(c)
+    if c == 101 then return { spellID = id("judgement") } end
+    if c == 102 then return { spellID = 999999, linkedSpellIDs = { id("strike") } } end
+    if c == 103 then return { spellID = 999998 } end
+end }
+_G.EssentialCooldownViewer = { itemFramePool = { EnumerateActive = function() local i = 0; return function() i = i + 1; return icons[i] end end } }
+ES.Reset(); ES.Scan()
+check("E70-2 Icônes reconnues par leur sort ou un sort lié ; sort inconnu ignoré", ES.count == 2 and ES.map.judgement[1] == icons[1] and ES.map.strike[1] == icons[2])
+setTarget({ hostile = true, hp = 9000, max = 9000 }); buff("Sceau d’autorité", { dur = 30, exp = M.time + 25 }); M.time = M.time + 2; upd()
+check("E70-3 Jugement maintenant : icône verte ; Frappe ensuite : icône bleue", overlayColor(ES.overlays[icons[1]]) == GREEN_ and overlayColor(ES.overlays[icons[2]]) == BLUE_,
+    overlayColor(ES.overlays[icons[1]]) .. " " .. overlayColor(ES.overlays[icons[2]]))
+local clean = true
+for i = 1, 3 do for k in pairs({ glow = 1, sdf = 1, overlay = 1 }) do if rawget(icons[i], k) ~= nil then clean = false end end end
+check("E70-4 Rien n'est écrit dans les icônes du jeu", clean and icons[1].cooldownID == 101)
+icons[1].cooldownID, icons[2].cooldownID = 102, 101
+M.time = M.time + 2; upd()
+check("E70-5 Le jeu réutilise une icône pour un autre sort : la couleur suit", overlayColor(ES.overlays[icons[2]]) == GREEN_)
+sns.db.essential = false; upd()
+check("E70-6 Case décochée : tout s'éteint", overlayColor(ES.overlays[icons[1]]) == "éteint" and overlayColor(ES.overlays[icons[2]]) == "éteint")
+check("E70-7 Aucune erreur interne", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
+_G.C_CooldownViewer, _G.EssentialCooldownViewer = nil, nil
+
+section("Encadré configurable et prochaines étapes (0.7.0)")
+fresh({ page = 2, sv = { schema = 2, hud = true, windows = { hud = { x = 300, y = -200 } } } })
+local H, GT = sns.Hud, sns.GuideTab
+check("H70-1 Réglages d'avant gardés, nouveaux réglages ajoutés (modèle Complet)", sns.db.hud == true and sns.db.windows.hud.x == 300 and GT.Preset() == "full")
+setTarget({ hostile = true, hp = 9000, max = 9000 }); buff("Sceau d’autorité", { dur = 30, exp = M.time + 28 }); upd()
+local hf = H.frame
+local function steps() local o = {}; for i, s in ipairs(hf.steps) do if s:IsShown() then o[#o + 1] = s.spellKey end end; return table.concat(o, " ") end
+check("H70-2 Jugement maintenant, puis Frappe, puis le Jugement qui revient, avec son temps", nk() == "judgement" and steps():find("^strike") ~= nil
+    and steps():find("judgement", 1, true) ~= nil and hf.steps[1].time.__text == "", steps())
+local plan = sns.Engine.Plan(sns.Situations.Get(2), sns.Bar.last.st, sns.Bar.last.now, sns.Bar.last.next, 3)
+local okOrder = true
+for i = 2, #plan do if plan[i].wait < plan[i - 1].wait then okOrder = false end end
+check("H70-3 Prévision : dans l'ordre du temps, 15 s au plus, jamais le Marteau de courroux sur une cible en forme", okOrder and #plan >= 1 and plan[#plan].wait <= 15 and not steps():find("wrath", 1, true))
+local fullH = hf:GetHeight()
+sns.UI.Show("hud")
+GT.Apply("icon"); H.Layout(); upd()
+check("H70-4 « Icône seule » : ni texte ni petite icône, encadré réduit", hf.icon:IsShown() and not hf.now:IsShown() and not hf.why:IsShown() and not hf.watch:IsShown() and steps() == ""
+    and hf:GetWidth() <= 64 and hf:GetHeight() < fullH and GT.Preset() == "icon")
+GT.checks.name:SetChecked(true); GT.checks.name:Click()
+check("H70-5 Cocher « Nom du sort » : ajouté tout de suite, modèle « Icône + nom »", hf.now:IsShown() and GT.Preset() == "name")
+GT.checks.icon:SetChecked(false); GT.checks.icon:Click()
+check("H70-6 Sans icône : pas d'icône, le nom reste", not hf.icon:IsShown() and hf.now:IsShown() and hf.now.__text:find("Jugement", 1, true) ~= nil and GT.Preset() == "custom")
+sns.db.hudOpts.steps, sns.db.hudOpts.stepMode, sns.db.hudOpts.icon = 3, "ready", true; H.Layout(); upd()
+local okReady = steps() ~= "" and not steps():find("judgement", 1, true)
+check("H70-7 « Déjà prêts » : seulement des sorts lançables, sans répéter le sort conseillé", okReady, steps())
+GT.plus:Click()
+check("H70-8 Bouton « + » : 110 %, la position à l'écran ne bouge pas", H.Scale() == 1.1 and math.abs(hf.__point[4] * 1.1 - 300) < 0.01 and sns.db.windows.hud.x == 300, tostring(hf.__point[4]))
+for i = 1, 30 do GT.minus:Click() end
+check("H70-9 Taille bornée à 50 %, « 100 % » la rétablit", H.Scale() == 0.5 and (GT.full:Click() or true) and H.Scale() == 1)
+unit.target = { exists = false }; auras.player.HELPFUL = {}; GT.Apply("full"); sns.db.hudOpts.stepMode = "plan"; H.Layout(); upd()
+check("H70-10 Réglages ouverts sans cible : exemple affiché", hf:IsShown() and steps() ~= "")
+sns.UI.Frame():Hide(); upd()
+check("H70-11 Réglages fermés sans cible : encadré masqué", not hf:IsShown())
+-- Recharges cachées et tout en recharge / hidden or running cooldowns
+setTarget({ hostile = true, hp = 9000, max = 9000 }); buff("Sceau d’autorité", { dur = 30, exp = M.time + 28 }); M.combat = true
+hideCooldowns(); cast(20271); cast(679); upd()
+check("H70-12 Recharges cachées, sorts lancés : la suite montre ce qui revient, avec un chiffre", steps() ~= "" and #sns.Diag.errors == 0
+    and (function() for _, s in ipairs(hf.steps) do if s:IsShown() and (s.time.__text or "") ~= "" then return true end end end)() == true, steps())
+M.combat = false
+-- Toutes les situations, tous les modèles / every situation, every preset
+for page = 1, 8 do
+    fresh({ page = page, book = page > 4 and PROT_BOOK or nil, sv = { schema = 2, hud = true, spec = page > 4 and "prot" or "ret" } })
+    setTarget({ hostile = true, hp = 500, max = 9000 }); upd()
+    for _, p in ipairs(sns.GuideTab.PRESET_LIST) do for _, md in ipairs({ "plan", "ready" }) do
+        sns.GuideTab.Apply(p[1]); sns.db.hudOpts.stepMode = md; sns.Hud.Layout(); upd()
+    end end
+    if sns.Diag.counters.errors > 0 then break end
+end
+check("H70-13 Les 8 situations avec chaque modèle : aucune erreur interne", sns.Diag.counters.errors == 0, sns.Diag.errors[1] and sns.Diag.errors[1].err)
 
 -- Rapport / report
 do

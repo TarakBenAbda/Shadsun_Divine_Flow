@@ -24,7 +24,10 @@ local DEFAULTS = {
     show = true,            -- barre affichée
     visMode = "always",     -- always | combat (seulement en combat)
     gameBars = true,        -- couleurs aussi sur les barres d'action du jeu
+    essential = true,       -- couleurs aussi sur le gestionnaire de recharges (Essential Cooldowns)
     hud = false,            -- guidage au centre de l'écran
+    -- Contenu de l'encadré / panel content. steps : 0 à 3 ; stepMode : plan | ready
+    hudOpts = { icon = true, key = true, name = true, why = true, watch = true, steps = 3, stepMode = "plan", stepTime = true },
     keyMode = "custom",     -- custom | game (touches de tes barres du jeu)
     locked = false,         -- barre verrouillée (pas de déplacement)
     utility = true,         -- barre utilitaire

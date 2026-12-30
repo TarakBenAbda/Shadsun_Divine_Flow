@@ -166,7 +166,7 @@ local function buildGeneral(page)
             if ns.GameBars then ns.GameBars.Refresh() end
         end)
     check(page, "Guidage au centre de l'écran", "hud", col2, -198,
-        "Grande icône du sort à lancer avec sa touche, « Maintenant » et l'étape à surveiller, au milieu de l'écran, en combat ou avec une cible ennemie. Fonctionne aussi quand la barre est masquée. Pour le déplacer : garde cette fenêtre ouverte et tire le panneau.")
+        "Encadré avec le sort à lancer, au milieu de l'écran, en combat ou avec une cible ennemie. Son contenu se choisit dans l'onglet « Guidage ». Pour le déplacer : garde cette fenêtre ouverte et tire l'encadré.", function() UI.Refresh() end)
     local vis = W.Select(page, half, "Affichage : ", UI.VIS_OPTIONS, function() return ns.db.visMode end, function(v)
         ns.db.visMode = v
         if not ns.Bar.ApplyVisibility() then setStatus(TR("La barre changera à la fin du combat."), U.colors.gold) end
@@ -696,7 +696,7 @@ end
 -- -----------------------------------------------------------------------------
 -- Construction / build
 -- -----------------------------------------------------------------------------
-local TABS = { { "general", "Général" }, { "keys", "Raccourcis" }, { "macros", "Macros" }, { "situations", "Situations" }, { "learn", "Apprendre" }, { "diag", "Diagnostic" } }
+local TABS = { { "general", "Général" }, { "hud", "Guidage" }, { "keys", "Raccourcis" }, { "macros", "Macros" }, { "situations", "Situations" }, { "learn", "Apprendre" }, { "diag", "Diagnostic" } }
 
 local function build()
     frame = W.Window("ShadsunDivineFlowFrame", WIDTH, HEIGHT, ns.title .. " " .. ns.version, "main")
@@ -736,6 +736,7 @@ local function build()
     local ctx = { WIDTH = WIDTH, HEIGHT = HEIGHT, onRefresh = onRefresh, setStatus = setStatus }
     ns.MacrosTab.Build(pages.macros, ctx)
     ns.LearnTab.Build(pages.learn, ctx)
+    ns.GuideTab.Build(pages.hud, ctx)
 
     frame.tabs = W.Tabs(frame, TABS, function(key)
         stopCapture()

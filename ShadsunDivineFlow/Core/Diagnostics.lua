@@ -90,6 +90,13 @@ function D.Report()
             .. (ns.Keys.Exists(k.id) and "" or " (absente de ce client)")
     end
     add("Touches de combat du jeu : " .. table.concat(combat, " · "))
+    ns.GameBars.Scan()
+    ns.Essential.Scan()
+    add("Barres du jeu : " .. ns.GameBars.count .. " bouton(s) reconnu(s) · gestionnaire de recharges : "
+        .. (ns.Essential.Available() and (ns.Essential.count .. " icône(s) reconnue(s)") or "absent"))
+    local o = db.hudOpts or {}
+    add("Encadré : " .. tostring(db.hud) .. " · icône " .. tostring(o.icon) .. " · touche " .. tostring(o.key) .. " · nom " .. tostring(o.name)
+        .. " · explication " .. tostring(o.why) .. " · à surveiller " .. tostring(o.watch) .. " · étapes " .. tostring(o.steps) .. " (" .. tostring(o.stepMode) .. ")")
     local made = {}
     for _, m in ipairs(ns.Macros.LIST) do
         local st = ns.Macros.State(m)

@@ -1178,12 +1178,16 @@ local function paintGameBars(now, nxt, watch, need, pulse, st)
     local colors = {}
     -- Cible amie : aucune couleur sur les sorts personnels des barres du jeu
     local function allowed(k) return not (st and st.friendlyTarget and B.SelfOnly(k)) end
-    for k in pairs(need or {}) do if allowed(k) then colors[k] = { RED[1], RED[2], RED[3], pulse } end end
-    if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse } end
-    if B.NextLit(nxt) and allowed(nxt[1]) then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1 } end
-    if now and allowed(now[1]) then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse } end
+    for k in pairs(need or {}) do if allowed(k) then colors[k] = { RED[1], RED[2], RED[3], pulse, 1 } end end
+    if watch and watch.watch then colors[watch.watch] = { ORANGE[1], ORANGE[2], ORANGE[3], pulse, 2 } end
+    if B.NextLit(nxt) and allowed(nxt[1]) then colors[nxt[1]] = { BLUE[1], BLUE[2], BLUE[3], 1, 3 } end
+    if now and allowed(now[1]) then local c = B.NowColor(now); colors[now[1]] = { c[1], c[2], c[3], pulse, 4 } end
     local okG, errG = pcall(ns.GameBars.Paint, colors)
     if not okG then ns.Diag.Error("barres du jeu", errG) end
+    if ns.Essential then
+        local okC, errC = pcall(ns.Essential.Paint, colors)
+        if not okC then ns.Diag.Error("gestionnaire de recharges", errC) end
+    end
 end
 
 function B.Update()
@@ -1196,8 +1200,9 @@ function B.Update()
     -- L'enregistreur actif continue d'observer les décisions, barre masquée
     -- An active recorder keeps observing decisions with the bar hidden
     local recording = ns.Recorder and ns.Recorder.On()
-    if not visible and not ns.db.gameBars and not ns.db.hud and not recording then
+    if not visible and not ns.db.gameBars and not ns.db.essential and not ns.db.hud and not recording then
         if ns.GameBars then pcall(ns.GameBars.Paint, nil) end
+        if ns.Essential then pcall(ns.Essential.Paint, nil) end
         if ns.Hud then pcall(ns.Hud.Update, nil) end
         return
     end
@@ -1222,7 +1227,7 @@ function B.Update()
             if a.big and B.CanShowBig(a.key or a[1]) then B.ShowBig(B.AlertText(a), a.key or a[1]); break end
         end
         if ns.Hud then
-            local okH, errH = pcall(ns.Hud.Update, st, now, watchH)
+            local okH, errH = pcall(ns.Hud.Update, st, now, watchH, nxt, sit)
             if not okH then ns.Diag.Error("guidage au centre", errH) end
         end
         return
@@ -1342,7 +1347,7 @@ function B.Update()
     -- Mêmes couleurs sur les barres d'action du jeu / same colours on the game bars
     paintGameBars(now, nxt, watch, need, pulse, st)
     if ns.Hud then
-        local okH, errH = pcall(ns.Hud.Update, st, now, watch)
+        local okH, errH = pcall(ns.Hud.Update, st, now, watch, nxt, sit)
         if not okH then ns.Diag.Error("guidage au centre", errH) end
     end
 end

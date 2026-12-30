@@ -62,3 +62,12 @@ Avant de commencer : `/sdf record start`. Après chaque étape ratée : `/sdf re
 3. Survoler un ennemi sous 20 % (monstre, puis sa barre de vie) et appuyer : le Marteau part sur lui, la cible ne change pas.
 4. Jugement au survol sur un deuxième ennemi : l'add-on ne croit pas que le debuff est sur la cible (ligne « Lancé sur un autre ennemi » de l'enregistreur).
 5. Appuis longs de texte dans « Apprendre » : rien ne se chevauche, la molette va jusqu'en bas.
+
+## 0.7.0 : macros, Essential Cooldowns, encadré (à vérifier en jeu)
+
+1. Onglet Guidage : la ligne « Boutons reconnus » donne plus de 0 sur les barres, et plus de 0 dans les barres de recharges si Essential Cooldowns est affiché.
+2. Macro « Jugement (Maj : Sceau d'autorité) » : verte sans texte quand le Jugement est conseillé, verte avec « Maj » quand c'est le sceau.
+3. Essential Cooldowns : l'icône du sort conseillé a un cadre vert, celle du suivant un cadre bleu ; aucune erreur « action bloquée ».
+4. Petites icônes : l'ordre annoncé correspond à ce qui devient vert ensuite.
+
+Source du correctif des macros : github.com/markgravity/ImprovedForever/pull/47 (GetActionInfo relevé en jeu sur 19 macros : "macro", numéro du sort, "spell").

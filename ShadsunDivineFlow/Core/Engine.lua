@@ -432,7 +432,7 @@ function E.Check(r, st, onBar)
             return v
         end
         if not res then v.why = "pas nécessaire maintenant"; return v end
-        if res == "maybe" then v.unknowns[#v.unknowns + 1] = note or "condition non vérifiable" end
+        if res == "maybe" then v.maybe = true; v.unknowns[#v.unknowns + 1] = note or "condition non vérifiable" end
     end
     if r.unverified then v.unknowns[#v.unknowns + 1] = r.unverified end
     v.ok = true
@@ -443,7 +443,7 @@ local function makeRec(r, v, extra)
     extra = extra or {}
     local reason = extra.reason or r[3]
     local rec = { r[1], nil, reason, key = r[1], reason = reason, goal = r.goal, step = extra.step, stepPos = extra.stepPos,
-        unknowns = v.unknowns, rejected = extra.rejected or {}, alternatives = {} }
+        unknowns = v.unknowns, maybe = v.maybe, rejected = extra.rejected or {}, alternatives = {} }
     rec.confidence = (#v.unknowns > 0) and "conditional" or "verified"
     return rec
 end
@@ -593,6 +593,94 @@ function E.Evaluate(sit, st)
     end)
     E.lastRejected = rejected
     return now, nextR, alerts
+end
+
+-- -----------------------------------------------------------------------------
+-- Prochaines étapes de l'encadré (0.7.0) / upcoming steps for the panel
+-- E.Plan : les n sorts suivants dans l'ordre probable. L'horloge simulée avance
+--   d'une recharge globale par sort ; si rien n'est prêt, elle saute au premier
+--   sort qui revient. wait = secondes avant de le lancer ; cd = il attend sa
+--   propre recharge (seul cas où l'encadré écrit un chiffre). Prévision :
+--   une condition que le jeu cache (« maybe ») n'est jamais annoncée.
+-- E.ReadyList : les sorts lançables tout de suite, par priorité.
+-- E.Plan: the next n spells in their likely order (simulated clock).
+-- E.ReadyList: spells castable right now, by priority.
+-- -----------------------------------------------------------------------------
+E.PLAN_HORIZON = 15
+local GCD = 1.5
+
+local function onBarOf(sit)
+    local t = {}
+    for _, k in ipairs(E.SlotsOf(sit)) do t[k] = true end
+    return t
+end
+
+function E.Plan(sit, st, now, nxt, n)
+    local out = {}
+    if not sit or not (st.t and st.t.hostile) or (n or 0) < 1 then return out end
+    local onBar = onBarOf(sit)
+    local avail = {}
+    for k in pairs(onBar) do
+        local c = cdOf(st, k)
+        if c.state == "unknown" then avail[k] = math.huge
+        else avail[k] = (c.state == "cooling") and math.max(0, c.remaining or 0) or 0 end
+    end
+    local clock, sim = 0, st
+    local function cast(key)
+        sim = E.Simulate(sim, key)
+        local dur = ns.Tracker and ns.Tracker.CdDuration(key) or 0
+        avail[key] = (dur > 1.6) and (clock + dur) or 0
+        if key == "swift" then avail.judgement = clock end
+        clock = clock + GCD
+    end
+    if now then cast(now.key) end
+    if now and nxt and not nxt.maybe then
+        out[1] = { key = nxt.key, wait = clock, cd = (avail[nxt.key] or 0) > 0 }
+        cast(nxt.key)
+    end
+    while #out < n do
+        -- Durée du sceau à cet instant / seal time left at that moment
+        local probe = setmetatable({}, { __index = sim })
+        probe.simulated, probe.cooling, probe.ready = true, {}, {}
+        for k in pairs(onBar) do probe.ready[k] = true end
+        if type(sim.sealLeft) == "number" then
+            local since = (sim.sealSrc == "simulated") and GCD or clock
+            probe.sealLeft = math.max(0, sim.sealLeft - since)
+        end
+        local best, bestAt
+        for _, r in ipairs(sit.rules) do
+            local at = avail[r[1]]
+            if at and at < math.huge and not (bestAt and at >= bestAt and bestAt > clock) then
+                local v = E.Check(r, probe, onBar)
+                if v and v.ok and not v.maybe then
+                    if at <= clock + 0.25 then best, bestAt = r[1], clock; break end
+                    if not bestAt or at < bestAt then best, bestAt = r[1], at end
+                end
+            end
+        end
+        if not best or bestAt > E.PLAN_HORIZON then break end
+        clock = bestAt
+        out[#out + 1] = { key = best, wait = clock, cd = avail[best] > 0 }
+        cast(best)
+    end
+    return out
+end
+
+function E.ReadyList(sit, st, now, n)
+    local out, seen = {}, { [now and now.key or ""] = true }
+    if not sit or not (st.t and st.t.hostile) then return out end
+    local onBar = onBarOf(sit)
+    for _, r in ipairs(sit.rules) do
+        if #out >= (n or 0) then break end
+        if not seen[r[1]] then
+            local v = E.Check(r, st, onBar)
+            if v and v.ok and not v.maybe then
+                seen[r[1]] = true
+                out[#out + 1] = { key = r[1], wait = 0 }
+            end
+        end
+    end
+    return out
 end
 
 -- Bénédiction et aura recommandées (une seule de chaque) / recommended blessing and aura

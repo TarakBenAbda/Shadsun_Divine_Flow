@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 – December 2026
+- Macros: a button holding a macro lights up again. A macro with two spells lights up for both, with "Shift" written on it when you must hold that key.
+- Essential and Utility Cooldowns: same colours as on your action bars.
+- New "Guidance" tab: choose what the panel shows (icon, key, name, explanation, "Watch" line), a ready-made preset, and its size.
+- Next steps: 1 to 3 small icons beside the big one, either the planned order with time left, or only the spells already ready.
+- /sdf hud.
+
 ## 0.6.0 – December 2026
 - Keys > "Targeting and combat": set the game's own keys here (next enemy, previous, target under the mouse, previous target, ally's target, enemy health bars, auto attack). "Set the suggested keys" button: free keys only, nothing is replaced.
 - New "Macros" tab: 22 macros for Retribution, Protection, targeting and support, with when to use them and when to avoid them. Drag the icon onto your bar. A macro you edited is never overwritten.

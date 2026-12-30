@@ -789,10 +789,14 @@ end
 -- Clé d'un emplacement de barre du jeu (sort ou macro) / key of a game bar slot
 function T.KeyOfAction(slot)
     if not GetActionInfo then return nil end
-    local ok, kind, id = pcall(GetActionInfo, slot)
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
     if not ok then return nil end
-    kind, id = U.Plain(kind), U.Plain(id)
+    kind, id, sub = U.Plain(kind), U.Plain(id), U.Plain(sub)
     if kind == "spell" then return T.KeyOfSpell(id) end
+    -- 0.7.0 : sur Forever, une macro qui montre un sort renvoie déjà le numéro
+    -- du SORT (sous-type "spell"), pas celui de la macro.
+    -- On Forever a macro showing a spell already returns the SPELL id.
+    if kind == "macro" and sub == "spell" then return T.KeyOfSpell(id) end
     if kind == "macro" and GetMacroSpell then
         local okM, sid = pcall(GetMacroSpell, id)
         sid = okM and U.Plain(sid) or nil
